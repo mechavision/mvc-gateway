@@ -106,7 +106,12 @@ const nextConfig: NextConfig = {
         ...(brandedDevPilotOrigin
           ? [
               {
-                source: "/app/:path*",
+                source: "/app",
+                has: brandedDevHost,
+                destination: `${brandedDevPilotOrigin}/app`,
+              },
+              {
+                source: "/app/:path+",
                 has: brandedDevHost,
                 destination: `${brandedDevPilotOrigin}/app/:path*`,
               },

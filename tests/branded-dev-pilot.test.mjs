@@ -52,6 +52,15 @@ test("dev keeps the signup and app shortcuts when routing is disabled", async ()
 
 test("the activated dev pilot proxies /app pages, endpoints, and assets with their queries", async () => {
   const config = await loadConfig({ ...dev, MACHINIST_DEV_APP_ORIGIN: deployment });
+  const rewrites = await config.rewrites();
+  // Vercel expands an optional empty splat with a trailing slash on the
+  // upstream. Next removes that slash, which sends the browser back to /app.
+  assert.deepEqual(rewrites.beforeFiles.slice(0, 2).map(({ source, destination }) => ({
+    source, destination,
+  })), [
+    { source: "/app", destination: deployment + "/app" },
+    { source: "/app/:path+", destination: deployment + "/app/:path*" },
+  ]);
   for (const path of [
     "/app", "/app/join?invite=fixture-42&returnTo=%2Fjobs",
     "/app/api/auth/callback/google?state=fixture",
