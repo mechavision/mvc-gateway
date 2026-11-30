@@ -9,7 +9,29 @@ const nextConfig: NextConfig = {
     optimizePackageImports: ["lucide-react"],
   },
   async redirects() {
+    const devHost = [{ type: "host" as const, value: "dev\\.machinist\\.co" }];
+    const hostedDevOrigin = "https://dev.mechanicalvisioncorp.com";
+
     return [
+      // Handle this host first so it cannot fall through to Production rewrites.
+      {
+        source: "/app",
+        has: devHost,
+        destination: `${hostedDevOrigin}/aerovision`,
+        permanent: false,
+      },
+      {
+        source: "/app/join",
+        has: devHost,
+        destination: `${hostedDevOrigin}/aerovision/register`,
+        permanent: false,
+      },
+      {
+        source: "/:path*",
+        has: devHost,
+        destination: `${hostedDevOrigin}/:path*`,
+        permanent: false,
+      },
       // Keep the standalone control-room deployment focused on the internal page
       // without changing the public homepage on machinist.co.
       {
