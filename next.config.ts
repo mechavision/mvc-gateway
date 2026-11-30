@@ -1,6 +1,18 @@
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs";
 
+const brandedDevHost = [{ type: "host" as const, value: "dev\\.machinist\\.co" }];
+const legacyDevOrigin = "https://dev.mechanicalvisioncorp.com";
+
+// A fixed deployment keeps /app independent of the moving legacy dev alias.
+const configuredPilotOrigin = process.env.MACHINIST_DEV_APP_ORIGIN?.trim() ?? "";
+const brandedDevPilotOrigin =
+  process.env.VERCEL_ENV === "preview" &&
+  process.env.VERCEL_TARGET_ENV === "dev" &&
+  /^https:\/\/aerovision-[a-z0-9]{9,}-mechavision\.vercel\.app$/.test(configuredPilotOrigin)
+    ? configuredPilotOrigin
+    : null;
+
 const nextConfig: NextConfig = {
   env: {
     NEXT_PUBLIC_SENTRY_DSN: process.env.NEXT_PUBLIC_SENTRY_DSN ?? process.env.SENTRY_DSN ?? "",
@@ -10,6 +22,28 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
+      ...(brandedDevPilotOrigin
+        ? []
+        : [
+            {
+              source: "/app",
+              has: brandedDevHost,
+              destination: `${legacyDevOrigin}/aerovision`,
+              permanent: false,
+            },
+            {
+              source: "/app/join",
+              has: brandedDevHost,
+              destination: `${legacyDevOrigin}/aerovision/register`,
+              permanent: false,
+            },
+          ]),
+      {
+        source: brandedDevPilotOrigin ? "/:path((?!app(?:/|$)).*)" : "/:path*",
+        has: brandedDevHost,
+        destination: `${legacyDevOrigin}/:path*`,
+        permanent: false,
+      },
       // Keep the standalone control-room deployment focused on the internal page
       // without changing the public MVC homepage on mechanicalvisioncorp.com.
       {
@@ -69,6 +103,15 @@ const nextConfig: NextConfig = {
       // beforeFiles rewrites run before Next.js checks its own routes,
       // ensuring /aerovision/* and /pitch/* are proxied to the sub-apps
       beforeFiles: [
+        ...(brandedDevPilotOrigin
+          ? [
+              {
+                source: "/app/:path*",
+                has: brandedDevHost,
+                destination: `${brandedDevPilotOrigin}/app/:path*`,
+              },
+            ]
+          : []),
         {
           source: "/",
           has: [{ type: "host", value: "console.mechanicalvisioncorp.com" }],
