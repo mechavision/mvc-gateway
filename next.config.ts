@@ -7,7 +7,7 @@ const brandedProdHost = [{ type: "host" as const, value: "machinist\\.co" }];
 const wwwBrandedProdHost = [{ type: "host" as const, value: "www\\.machinist\\.co" }];
 const legacyProdOrigin = "https://mechanicalvisioncorp.com";
 const brandedProdOrigin = "https://machinist.co";
-const defaultBenchOrigin = "https://mvc-bench.vercel.app";
+const defaultBenchOrigin = "https://bench.mechanicalvisioncorp.com";
 
 // Opt-in fixed deployment for https://machinist.co/app in Production.
 // Evaluated at build time; before setting MACHINIST_PROD_APP_ORIGIN, verify the
@@ -23,8 +23,9 @@ const brandedProdAppOrigin = resolveBrandedProdAppOrigin(process.env);
 // register https://machinist.co/bench/api/auth/callback/google, and prefer a
 // pinned immutable deployment URL during staged cutover so clearing
 // MACHINIST_PROD_BENCH_ORIGIN rolls back cleanly to root-deployed
-// https://mvc-bench.vercel.app. While unset, /bench and /bench/:path* redirect
-// cleanly (307) to https://mvc-bench.vercel.app.
+// https://bench.mechanicalvisioncorp.com. While unset, /bench and /bench/:path*
+// redirect cleanly (307) to https://bench.mechanicalvisioncorp.com, which owns
+// the registered Google OAuth callback.
 const brandedProdBenchOrigin = resolveBrandedProdBenchOrigin(process.env);
 
 const nextConfig: NextConfig = {
@@ -98,8 +99,8 @@ const nextConfig: NextConfig = {
           ])),
       // machinist.co/bench either proxies in-place to the BENCH_BASE_PATH=/bench
       // Production deployment (when MACHINIST_PROD_BENCH_ORIGIN is set) or
-      // redirects cleanly (307) to https://mvc-bench.vercel.app so /bench works
-      // immediately without breaking root-deployed Bench assets or OAuth.
+      // redirects cleanly (307) to https://bench.mechanicalvisioncorp.com so
+      // /bench and Google OAuth work immediately without breaking Bench assets.
       ...(brandedProdBenchOrigin
         ? [
             {

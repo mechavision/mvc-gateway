@@ -13,7 +13,8 @@ import { resolveBrandedProdBenchOrigin } from "../lib/branded-prod-bench.ts";
 
 const prodBrandedOrigin = "https://machinist.co";
 const wwwProdBrandedOrigin = "https://www.machinist.co";
-const defaultBenchOrigin = "https://mvc-bench.vercel.app";
+const defaultBenchOrigin = "https://bench.mechanicalvisioncorp.com";
+const vercelBenchOrigin = "https://mvc-bench.vercel.app";
 const pinnedDeployment = "https://mvc-bench-fixture01-mechavision.vercel.app";
 const prodEnv = { VERCEL_ENV: "production", VERCEL_TARGET_ENV: "production" };
 let configLoadCount = 0;
@@ -50,7 +51,7 @@ async function request(nextConfig, url) {
   };
 }
 
-test("machinist.co/bench redirects cleanly to mvc-bench.vercel.app when opt-in proxy is unset", async () => {
+test("machinist.co/bench redirects cleanly to bench.mechanicalvisioncorp.com when opt-in proxy is unset", async () => {
   const config = await loadConfig(prodEnv);
   for (const origin of [prodBrandedOrigin, wwwProdBrandedOrigin]) {
     for (const [source, target] of [
@@ -73,7 +74,7 @@ test("machinist.co/bench redirects cleanly to mvc-bench.vercel.app when opt-in p
 });
 
 test("activated Production /bench proxies machinist.co/bench and canonicalizes www.machinist.co/bench", async () => {
-  for (const originTarget of [pinnedDeployment, defaultBenchOrigin]) {
+  for (const originTarget of [pinnedDeployment, vercelBenchOrigin]) {
     const config = await loadConfig({ ...prodEnv, MACHINIST_PROD_BENCH_ORIGIN: originTarget });
     const rewrites = await config.rewrites();
     const benchRewrites = rewrites.beforeFiles.filter(
@@ -189,7 +190,7 @@ test("third-party marketing scripts are suppressed in rendered layout whenever P
     [],
   );
   assert.deepEqual(
-    renderedScripts({ NODE_ENV: "production", ...prodEnv, MACHINIST_PROD_BENCH_ORIGIN: defaultBenchOrigin }),
+    renderedScripts({ NODE_ENV: "production", ...prodEnv, MACHINIST_PROD_BENCH_ORIGIN: vercelBenchOrigin }),
     [],
   );
 });
