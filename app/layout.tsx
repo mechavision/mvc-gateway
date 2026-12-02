@@ -4,6 +4,7 @@ import Script from "next/script";
 import { Analytics } from "@vercel/analytics/next";
 import { AnalyticsHealthCheck } from "@/components/analytics-health-check";
 import { CurtainTransitionProvider } from "@/components/curtain-transition";
+import { resolveBrandedProdAppOrigin } from "@/lib/branded-prod-app";
 import "./globals.css";
 
 const inter = Inter({
@@ -47,6 +48,11 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // Third-party marketing scripts (Google Tag Manager and Leadsy) must not run on
+  // the same browser origin as authenticated /app customer sessions.
+  const allowThirdPartyMarketingScripts =
+    resolveBrandedProdAppOrigin(process.env) === null;
+
   return (
     <html lang="en">
       <head>
@@ -60,25 +66,30 @@ export default function RootLayout({
         )}
         {/* Analytics load during browser idle time (lazyOnload) so they
             never compete with page content for bandwidth or main-thread
-            time. Page views are still recorded — just a moment later. */}
-        <Script
-          src="https://www.googletagmanager.com/gtag/js?id=G-ENBE6GFB86"
-          strategy="lazyOnload"
-        />
-        <Script id="gtag-init" strategy="lazyOnload">
-          {`window.dataLayer = window.dataLayer || [];
+            time. Disabled once /app is served from machinist.co so third-party
+            marketing tags never share an origin with customer sessions. */}
+        {allowThirdPartyMarketingScripts && (
+          <>
+            <Script
+              src="https://www.googletagmanager.com/gtag/js?id=G-ENBE6GFB86"
+              strategy="lazyOnload"
+            />
+            <Script id="gtag-init" strategy="lazyOnload">
+              {`window.dataLayer = window.dataLayer || [];
 function gtag(){dataLayer.push(arguments);}
 gtag('js', new Date());
 gtag('config', 'G-ENBE6GFB86');`}
-        </Script>
-        {isVercelProduction && (
-          <Script
-            id="vtag-ai-js"
-            src="https://r2.leadsy.ai/tag.js"
-            data-pid="1xbHYxWAwZlrdU6bj"
-            data-version="062024"
-            strategy="lazyOnload"
-          />
+            </Script>
+            {isVercelProduction && (
+              <Script
+                id="vtag-ai-js"
+                src="https://r2.leadsy.ai/tag.js"
+                data-pid="1xbHYxWAwZlrdU6bj"
+                data-version="062024"
+                strategy="lazyOnload"
+              />
+            )}
+          </>
         )}
       </head>
       <body className={`${inter.variable} ${spaceGrotesk.variable} font-sans antialiased`}>
