@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { buildLegacyLoginRedirectUrl } from "@/lib/branded-prod-app";
 import { readStaffSession, STAFF_SESSION_COOKIE } from "@/lib/staff-session";
 import {
   getStaffSessionSecret,
@@ -13,6 +14,22 @@ import {
 // deck is gated here and again by the deck app itself (its own vercel.app
 // address is public).
 export async function middleware(request: NextRequest) {
+  // Opt-in Step 4 cutover for /aerovision/login: translate trusted legacy
+  // callbackUrl query parameters (e.g. /aerovision/console/sessions) into
+  // https://machinist.co/app equivalents before forwarding. Guard the entire
+  // /aerovision prefix here so Next.js matcher expansions (e.g. /aerovision/login.json)
+  // can never fall through to the staff gate.
+  if (request.nextUrl.pathname.startsWith("/aerovision")) {
+    const legacyLoginRedirect = buildLegacyLoginRedirectUrl(
+      request.nextUrl,
+      request.headers.get("host"),
+      process.env,
+    );
+    return legacyLoginRedirect
+      ? NextResponse.redirect(legacyLoginRedirect, 307)
+      : NextResponse.next();
+  }
+
   // Local-dev only: `npm run dev:open` skips the gate. NODE_ENV is
   // "production" in every Vercel build, so this never opens a live site.
   if (process.env.NODE_ENV !== "production" && process.env.STAFF_GATE_DEV_OPEN === "1") {
@@ -45,6 +62,7 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
+    "/aerovision/login",
     "/control-room",
     "/control-room/:path*",
     "/control-room-architecture.html",

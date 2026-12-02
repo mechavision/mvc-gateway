@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs";
-import { resolveBrandedProdAppOrigin } from "./lib/branded-prod-app.ts";
+import {
+  resolveBrandedProdAppOrigin,
+  shouldRedirectLegacyWebToBrandedProdApp,
+} from "./lib/branded-prod-app.ts";
 import { resolveBrandedProdBenchOrigin } from "./lib/branded-prod-bench.ts";
 
 const brandedProdHost = [{ type: "host" as const, value: "machinist\\.co" }];
@@ -16,6 +19,7 @@ const defaultBenchOrigin = "https://bench.mechanicalvisioncorp.com";
 // For immediate rollback, promote the prior Production gateway deployment (or
 // clear MACHINIST_PROD_APP_ORIGIN and redeploy to restore the 307 redirects).
 const brandedProdAppOrigin = resolveBrandedProdAppOrigin(process.env);
+const redirectLegacyWebToApp = shouldRedirectLegacyWebToBrandedProdApp(process.env);
 
 // Opt-in Production in-place proxy for https://machinist.co/bench.
 // Evaluated at build time; before setting MACHINIST_PROD_BENCH_ORIGIN, deploy
@@ -218,6 +222,45 @@ const nextConfig: NextConfig = {
         destination: "/pitch/no-logos",
         permanent: false,
       },
+      // Opt-in Step 4 cutover: once machinist.co/app uses direct OAuth, setting
+      // MACHINIST_REDIRECT_LEGACY_WEB_TO_APP=1 forwards legacy /aerovision
+      // browser pages (including /aerovision/console, which shares /app/login)
+      // to https://machinist.co/app with a reversible 307 while keeping
+      // /aerovision/api/* (mobile/glasses/crons/worker/OAuth), /aerovision/_next/*
+      // (in-flight tab chunks), percent-encoded first segments (e.g. %61pi), and
+      // static public files (e.g. .ico/.webp/.pdf) on the legacy backend.
+      // /aerovision/login is handled in middleware.ts so trusted legacy callbackUrl
+      // values (e.g. /aerovision/console/sessions) are translated to /app equivalents.
+      ...(redirectLegacyWebToApp
+        ? [
+            "mechanicalvisioncorp\\.com",
+            "www\\.mechanicalvisioncorp\\.com",
+            "machinist\\.co",
+            "www\\.machinist\\.co",
+            "varnic\\.ai",
+            "www\\.varnic\\.ai",
+          ].flatMap((host) => [
+            {
+              source: "/aerovision",
+              has: [{ type: "host" as const, value: host }],
+              destination: `${brandedProdOrigin}/app`,
+              permanent: false,
+            },
+            {
+              source: "/aerovision/register",
+              has: [{ type: "host" as const, value: host }],
+              destination: `${brandedProdOrigin}/app/join`,
+              permanent: false,
+            },
+            {
+              source:
+                "/aerovision/:path((?!api(?:/|$)|_next(?:/|$)|login(?:/?$)|[^/]*%|.*\\.[a-zA-Z0-9]{1,16}$).+)",
+              has: [{ type: "host" as const, value: host }],
+              destination: `${brandedProdOrigin}/app/:path`,
+              permanent: false,
+            },
+          ])
+        : []),
       // machinist.co is the public site. The AeroVision product app stays on
       // mechanicalvisioncorp.com/aerovision because its Auth.js URL, Google OAuth
       // callback, S3 CORS origin, and device clients are pinned there. Product
@@ -233,9 +276,13 @@ const nextConfig: NextConfig = {
             permanent: false,
           },
           {
-            source: "/aerovision/:path*",
+            source: redirectLegacyWebToApp
+              ? "/aerovision/:path((?!login(?:/?$)).*)"
+              : "/aerovision/:path*",
             has: [{ type: "host" as const, value: host }],
-            destination: "https://mechanicalvisioncorp.com/aerovision/:path*",
+            destination: redirectLegacyWebToApp
+              ? "https://mechanicalvisioncorp.com/aerovision/:path"
+              : "https://mechanicalvisioncorp.com/aerovision/:path*",
             permanent: false,
           },
         ],
