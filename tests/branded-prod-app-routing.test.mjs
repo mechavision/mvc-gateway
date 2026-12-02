@@ -9,6 +9,7 @@ import {
   unstable_getResponseFromNextConfig,
 } from "next/experimental/testing/server.js";
 import { resolveBrandedProdAppOrigin } from "../lib/branded-prod-app.ts";
+import { resolveBrandedProdBenchOrigin } from "../lib/branded-prod-bench.ts";
 
 const prodBrandedOrigin = "https://machinist.co";
 const wwwProdBrandedOrigin = "https://www.machinist.co";
@@ -18,7 +19,12 @@ const prodEnv = { VERCEL_ENV: "production", VERCEL_TARGET_ENV: "production" };
 let configLoadCount = 0;
 
 async function loadConfig(overrides) {
-  const envNames = ["VERCEL_ENV", "VERCEL_TARGET_ENV", "MACHINIST_PROD_APP_ORIGIN"];
+  const envNames = [
+    "VERCEL_ENV",
+    "VERCEL_TARGET_ENV",
+    "MACHINIST_PROD_APP_ORIGIN",
+    "MACHINIST_PROD_BENCH_ORIGIN",
+  ];
   const prior = Object.fromEntries(envNames.map((name) => [name, process.env[name]]));
   const apply = (env) => {
     for (const name of envNames) {
@@ -150,6 +156,7 @@ test("third-party marketing scripts are suppressed in rendered layout whenever P
     "@/components/analytics-health-check": { AnalyticsHealthCheck: noop },
     "@/components/curtain-transition": { CurtainTransitionProvider: noop },
     "@/lib/branded-prod-app": { resolveBrandedProdAppOrigin },
+    "@/lib/branded-prod-bench": { resolveBrandedProdBenchOrigin },
     "./globals.css": {},
   };
   const compiled = ts.transpileModule(source, {
