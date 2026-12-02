@@ -34,7 +34,7 @@ test("other dev short-host paths keep the existing forwarding behavior", async (
 });
 
 test("the dev shortcuts only match the exact dev hostname", async () => {
-  for (const host of ["machinist.co", "devXmachinistXco", "dev.machinist.co.example"]) {
+  for (const host of ["devXmachinistXco", "dev.machinist.co.example"]) {
     for (const path of ["/app", "/app/join"]) {
       const response = await route(`https://${host}${path}`);
       assert.equal(getRedirectUrl(response), null, `${host}${path}`);

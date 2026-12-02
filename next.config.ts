@@ -1,5 +1,19 @@
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs";
+import { resolveBrandedProdAppOrigin } from "./lib/branded-prod-app.ts";
+
+const brandedProdHost = [{ type: "host" as const, value: "machinist\\.co" }];
+const wwwBrandedProdHost = [{ type: "host" as const, value: "www\\.machinist\\.co" }];
+const legacyProdOrigin = "https://mechanicalvisioncorp.com";
+const brandedProdOrigin = "https://machinist.co";
+
+// Opt-in fixed deployment for https://machinist.co/app in Production.
+// Evaluated at build time; before setting MACHINIST_PROD_APP_ORIGIN, verify the
+// exact deployment belongs to aerovision-mvp Production and serves /app/api/health
+// directly (and that aerovision-mvp.vercel.app still serves /aerovision).
+// For immediate rollback, promote the prior Production gateway deployment (or
+// clear MACHINIST_PROD_APP_ORIGIN and redeploy to restore the 307 redirects).
+const brandedProdAppOrigin = resolveBrandedProdAppOrigin(process.env);
 
 const nextConfig: NextConfig = {
   env: {
@@ -32,6 +46,44 @@ const nextConfig: NextConfig = {
         destination: `${hostedDevOrigin}/:path*`,
         permanent: false,
       },
+      // machinist.co/app either proxies to the pinned Production /app deployment
+      // (when MACHINIST_PROD_APP_ORIGIN is set) or redirects cleanly to the
+      // legacy Production /aerovision origin so /app never 404s.
+      ...(brandedProdAppOrigin
+        ? [
+            {
+              source: "/app",
+              has: wwwBrandedProdHost,
+              destination: `${brandedProdOrigin}/app`,
+              permanent: false,
+            },
+            {
+              source: "/app/:path*",
+              has: wwwBrandedProdHost,
+              destination: `${brandedProdOrigin}/app/:path*`,
+              permanent: false,
+            },
+          ]
+        : [brandedProdHost, wwwBrandedProdHost].flatMap((host) => [
+            {
+              source: "/app",
+              has: host,
+              destination: `${legacyProdOrigin}/aerovision`,
+              permanent: false,
+            },
+            {
+              source: "/app/join",
+              has: host,
+              destination: `${legacyProdOrigin}/aerovision/register`,
+              permanent: false,
+            },
+            {
+              source: "/app/:path*",
+              has: host,
+              destination: `${legacyProdOrigin}/aerovision/:path*`,
+              permanent: false,
+            },
+          ])),
       // Keep the standalone control-room deployment focused on the internal page
       // without changing the public homepage on machinist.co.
       {
@@ -230,6 +282,20 @@ const nextConfig: NextConfig = {
           destination:
             "https://aerovision-seed-deck-env-dev-mechavision.vercel.app/pitch/:path*",
         },
+        ...(brandedProdAppOrigin
+          ? [
+              {
+                source: "/app",
+                has: brandedProdHost,
+                destination: `${brandedProdAppOrigin}/app`,
+              },
+              {
+                source: "/app/:path+",
+                has: brandedProdHost,
+                destination: `${brandedProdAppOrigin}/app/:path*`,
+              },
+            ]
+          : []),
         {
           source: "/aerovision",
           destination:
