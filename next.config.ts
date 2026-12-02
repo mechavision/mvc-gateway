@@ -1,11 +1,13 @@
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs";
 import { resolveBrandedProdAppOrigin } from "./lib/branded-prod-app.ts";
+import { resolveBrandedProdBenchOrigin } from "./lib/branded-prod-bench.ts";
 
 const brandedProdHost = [{ type: "host" as const, value: "machinist\\.co" }];
 const wwwBrandedProdHost = [{ type: "host" as const, value: "www\\.machinist\\.co" }];
 const legacyProdOrigin = "https://mechanicalvisioncorp.com";
 const brandedProdOrigin = "https://machinist.co";
+const defaultBenchOrigin = "https://mvc-bench.vercel.app";
 
 // Opt-in fixed deployment for https://machinist.co/app in Production.
 // Evaluated at build time; before setting MACHINIST_PROD_APP_ORIGIN, verify the
@@ -14,6 +16,16 @@ const brandedProdOrigin = "https://machinist.co";
 // For immediate rollback, promote the prior Production gateway deployment (or
 // clear MACHINIST_PROD_APP_ORIGIN and redeploy to restore the 307 redirects).
 const brandedProdAppOrigin = resolveBrandedProdAppOrigin(process.env);
+
+// Opt-in Production in-place proxy for https://machinist.co/bench.
+// Evaluated at build time; before setting MACHINIST_PROD_BENCH_ORIGIN, deploy
+// mvc-bench with BENCH_BASE_PATH=/bench (after migrating all Bench routes),
+// register https://machinist.co/bench/api/auth/callback/google, and prefer a
+// pinned immutable deployment URL during staged cutover so clearing
+// MACHINIST_PROD_BENCH_ORIGIN rolls back cleanly to root-deployed
+// https://mvc-bench.vercel.app. While unset, /bench and /bench/:path* redirect
+// cleanly (307) to https://mvc-bench.vercel.app.
+const brandedProdBenchOrigin = resolveBrandedProdBenchOrigin(process.env);
 
 const nextConfig: NextConfig = {
   env: {
@@ -81,6 +93,39 @@ const nextConfig: NextConfig = {
               source: "/app/:path*",
               has: host,
               destination: `${legacyProdOrigin}/aerovision/:path*`,
+              permanent: false,
+            },
+          ])),
+      // machinist.co/bench either proxies in-place to the BENCH_BASE_PATH=/bench
+      // Production deployment (when MACHINIST_PROD_BENCH_ORIGIN is set) or
+      // redirects cleanly (307) to https://mvc-bench.vercel.app so /bench works
+      // immediately without breaking root-deployed Bench assets or OAuth.
+      ...(brandedProdBenchOrigin
+        ? [
+            {
+              source: "/bench",
+              has: wwwBrandedProdHost,
+              destination: `${brandedProdOrigin}/bench`,
+              permanent: false,
+            },
+            {
+              source: "/bench/:path*",
+              has: wwwBrandedProdHost,
+              destination: `${brandedProdOrigin}/bench/:path*`,
+              permanent: false,
+            },
+          ]
+        : [brandedProdHost, wwwBrandedProdHost].flatMap((host) => [
+            {
+              source: "/bench",
+              has: host,
+              destination: defaultBenchOrigin,
+              permanent: false,
+            },
+            {
+              source: "/bench/:path*",
+              has: host,
+              destination: `${defaultBenchOrigin}/:path*`,
               permanent: false,
             },
           ])),
@@ -293,6 +338,20 @@ const nextConfig: NextConfig = {
                 source: "/app/:path+",
                 has: brandedProdHost,
                 destination: `${brandedProdAppOrigin}/app/:path*`,
+              },
+            ]
+          : []),
+        ...(brandedProdBenchOrigin
+          ? [
+              {
+                source: "/bench",
+                has: brandedProdHost,
+                destination: `${brandedProdBenchOrigin}/bench`,
+              },
+              {
+                source: "/bench/:path+",
+                has: brandedProdHost,
+                destination: `${brandedProdBenchOrigin}/bench/:path*`,
               },
             ]
           : []),

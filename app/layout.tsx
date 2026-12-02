@@ -5,6 +5,7 @@ import { Analytics } from "@vercel/analytics/next";
 import { AnalyticsHealthCheck } from "@/components/analytics-health-check";
 import { CurtainTransitionProvider } from "@/components/curtain-transition";
 import { resolveBrandedProdAppOrigin } from "@/lib/branded-prod-app";
+import { resolveBrandedProdBenchOrigin } from "@/lib/branded-prod-bench";
 import "./globals.css";
 
 const inter = Inter({
@@ -49,9 +50,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   // Third-party marketing scripts (Google Tag Manager and Leadsy) must not run on
-  // the same browser origin as authenticated /app customer sessions.
+  // the same browser origin as authenticated /app or /bench sessions.
   const allowThirdPartyMarketingScripts =
-    resolveBrandedProdAppOrigin(process.env) === null;
+    resolveBrandedProdAppOrigin(process.env) === null &&
+    resolveBrandedProdBenchOrigin(process.env) === null;
 
   return (
     <html lang="en">
@@ -66,8 +68,9 @@ export default function RootLayout({
         )}
         {/* Analytics load during browser idle time (lazyOnload) so they
             never compete with page content for bandwidth or main-thread
-            time. Disabled once /app is served from machinist.co so third-party
-            marketing tags never share an origin with customer sessions. */}
+            time. Disabled once /app or /bench is served from machinist.co so
+            third-party marketing tags never share an origin with authenticated
+            sessions. */}
         {allowThirdPartyMarketingScripts && (
           <>
             <Script
