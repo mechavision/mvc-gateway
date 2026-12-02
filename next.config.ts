@@ -233,33 +233,77 @@ const nextConfig: NextConfig = {
       // values (e.g. /aerovision/console/sessions) are translated to /app equivalents.
       ...(redirectLegacyWebToApp
         ? [
-            "mechanicalvisioncorp\\.com",
-            "www\\.mechanicalvisioncorp\\.com",
-            "machinist\\.co",
-            "www\\.machinist\\.co",
-            "varnic\\.ai",
-            "www\\.varnic\\.ai",
-          ].flatMap((host) => [
+            ...[
+              "mechanicalvisioncorp\\.com",
+              "www\\.mechanicalvisioncorp\\.com",
+              "machinist\\.co",
+              "www\\.machinist\\.co",
+              "varnic\\.ai",
+              "www\\.varnic\\.ai",
+            ].flatMap((host) => [
+              {
+                source: "/aerovision",
+                has: [{ type: "host" as const, value: host }],
+                destination: `${brandedProdOrigin}/app`,
+                permanent: false,
+              },
+              {
+                source: "/aerovision/register",
+                has: [{ type: "host" as const, value: host }],
+                destination: `${brandedProdOrigin}/app/join`,
+                permanent: false,
+              },
+              {
+                source:
+                  "/aerovision/:path((?!api(?:/|$)|_next(?:/|$)|login(?:/?$)|[^/]*%|.*\\.[a-zA-Z0-9]{1,16}$).+)",
+                has: [{ type: "host" as const, value: host }],
+                destination: `${brandedProdOrigin}/app/:path`,
+                permanent: false,
+              },
+            ]),
+            // Forward legacy console.mechanicalvisioncorp.com browser pages to
+            // https://machinist.co/app/console (and matching /app/* routes) while
+            // keeping /api/*, /_next/*, encoded paths, and static files on the
+            // legacy backend and handing /login & /aerovision/login to middleware.ts.
+            {
+              source: "/",
+              has: [{ type: "host" as const, value: "console\\.mechanicalvisioncorp\\.com" }],
+              destination: `${brandedProdOrigin}/app/console`,
+              permanent: false,
+            },
             {
               source: "/aerovision",
-              has: [{ type: "host" as const, value: host }],
+              has: [{ type: "host" as const, value: "console\\.mechanicalvisioncorp\\.com" }],
               destination: `${brandedProdOrigin}/app`,
               permanent: false,
             },
             {
+              source: "/register",
+              has: [{ type: "host" as const, value: "console\\.mechanicalvisioncorp\\.com" }],
+              destination: `${brandedProdOrigin}/app/join`,
+              permanent: false,
+            },
+            {
               source: "/aerovision/register",
-              has: [{ type: "host" as const, value: host }],
+              has: [{ type: "host" as const, value: "console\\.mechanicalvisioncorp\\.com" }],
               destination: `${brandedProdOrigin}/app/join`,
               permanent: false,
             },
             {
               source:
                 "/aerovision/:path((?!api(?:/|$)|_next(?:/|$)|login(?:/?$)|[^/]*%|.*\\.[a-zA-Z0-9]{1,16}$).+)",
-              has: [{ type: "host" as const, value: host }],
+              has: [{ type: "host" as const, value: "console\\.mechanicalvisioncorp\\.com" }],
               destination: `${brandedProdOrigin}/app/:path`,
               permanent: false,
             },
-          ])
+            {
+              source:
+                "/:path((?!aerovision(?:/|$)|api(?:/|$)|_next(?:/|$)|login(?:/?$)|control-room(?:/|$)|pitch(?:/|$)|specs(?:/|$)|[^/]*%|.*\\.[a-zA-Z0-9]{1,16}$).+)",
+              has: [{ type: "host" as const, value: "console\\.mechanicalvisioncorp\\.com" }],
+              destination: `${brandedProdOrigin}/app/:path`,
+              permanent: false,
+            },
+          ]
         : []),
       // machinist.co is the public site. The AeroVision product app stays on
       // mechanicalvisioncorp.com/aerovision because its Auth.js URL, Google OAuth
@@ -333,19 +377,19 @@ const nextConfig: NextConfig = {
       beforeFiles: [
         {
           source: "/",
-          has: [{ type: "host", value: "console.mechanicalvisioncorp.com" }],
+          has: [{ type: "host", value: "console\\.mechanicalvisioncorp\\.com" }],
           destination:
             "https://aerovision-mvp.vercel.app/aerovision/console",
         },
         {
           source: "/aerovision/:path*",
-          has: [{ type: "host", value: "console.mechanicalvisioncorp.com" }],
+          has: [{ type: "host", value: "console\\.mechanicalvisioncorp\\.com" }],
           destination:
             "https://aerovision-mvp.vercel.app/aerovision/:path*",
         },
         {
           source: "/:path*",
-          has: [{ type: "host", value: "console.mechanicalvisioncorp.com" }],
+          has: [{ type: "host", value: "console\\.mechanicalvisioncorp\\.com" }],
           destination:
             "https://aerovision-mvp.vercel.app/aerovision/:path*",
         },
