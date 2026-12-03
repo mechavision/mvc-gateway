@@ -13,7 +13,7 @@ import { resolveBrandedProdBenchOrigin } from "../lib/branded-prod-bench.ts";
 
 const prodBrandedOrigin = "https://machinist.co";
 const wwwProdBrandedOrigin = "https://www.machinist.co";
-const defaultBenchOrigin = "https://bench.mechanicalvisioncorp.com";
+const defaultBenchOrigin = "https://bench.machinist.co";
 const vercelBenchOrigin = "https://mvc-bench.vercel.app";
 const pinnedDeployment = "https://mvc-bench-fixture01-mechavision.vercel.app";
 const prodEnv = { VERCEL_ENV: "production", VERCEL_TARGET_ENV: "production" };
@@ -51,7 +51,7 @@ async function request(nextConfig, url) {
   };
 }
 
-test("machinist.co/bench redirects cleanly to bench.mechanicalvisioncorp.com when opt-in proxy is unset", async () => {
+test("machinist.co/bench redirects cleanly to bench.machinist.co when opt-in proxy is unset", async () => {
   const config = await loadConfig(prodEnv);
   for (const origin of [prodBrandedOrigin, wwwProdBrandedOrigin]) {
     for (const [source, target] of [
