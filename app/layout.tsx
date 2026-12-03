@@ -30,7 +30,7 @@ export const metadata: Metadata = {
   description:
     "Machinist builds work-capture systems for aviation maintenance teams.",
   // Link-preview cards (Slack, iMessage, LinkedIn, X) — image comes from
-  // app/opengraph-image.tsx, which Next picks up automatically.
+  // app/opengraph-image.png, which Next picks up automatically.
   openGraph: {
     siteName: "Machinist",
     type: "website",
