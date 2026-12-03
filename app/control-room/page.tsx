@@ -54,8 +54,13 @@ const deckLinks = [
 // behind the same staff Google sign-in as this page.
 const onePagerLinks: { label: string; href: string; file?: boolean }[] = [
   {
-    label: "Inspection one-pager, letter size (PDF)",
-    href: "/control-room/one-pagers/machinist-one-pager.pdf",
+    label: "Inspection one-pager, ivory (PDF)",
+    href: "/control-room/one-pagers/machinist-one-pager-ivory.pdf",
+    file: true,
+  },
+  {
+    label: "Inspection one-pager, black with green band (PDF)",
+    href: "/control-room/one-pagers/machinist-one-pager-green-band.pdf",
     file: true,
   },
   {
