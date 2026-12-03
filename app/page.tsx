@@ -1,10 +1,7 @@
+import Image from "next/image";
 import Link from "next/link";
 import AnimatedGrid from "@/components/animated-grid";
 
-// Coming Soon holding page (Jake, 2026-10-21).
-// Keeps the old hero's airplane backdrop and animated dot grid. The full
-// previous homepage and the Field Notes pages live in
-// archive/website-2026-10-21/ (see the README there to restore them).
 export default function Home() {
   return (
     <main className="relative flex min-h-svh flex-col items-center justify-center overflow-hidden bg-gradient-to-b from-dark-950 to-dark-900">
@@ -18,15 +15,27 @@ export default function Home() {
       {/* Animated dot-grid background */}
       <AnimatedGrid />
 
-      {/* Content */}
-      <div className="relative z-10 flex flex-col items-center gap-6 px-6 text-center">
-        <p className="animate-fade-in text-sm md:text-base font-medium uppercase tracking-[0.3em] text-cream-200">
-          Machinist
-        </p>
-        <h1 className="animate-fade-in-delay-1 font-display text-6xl md:text-8xl lg:text-9xl font-bold text-white tracking-tighter leading-[1.05]">
-          Coming Soon
-        </h1>
-      </div>
+      <h1 className="relative z-10 w-[min(84vw,48rem,110svh)]">
+        <picture className="block">
+          {/* The Arch film from slide 6 has extra width for the wordmark's entrance. */}
+          <source
+            media="(prefers-reduced-motion: no-preference)"
+            type="image/webp"
+            srcSet="/machinist-arch-slide-6.webp"
+            width={1366}
+            height={584}
+          />
+          <Image
+            src="/machinist-arch-bold-ivory.svg"
+            alt="Machinist"
+            width={599}
+            height={292}
+            loading="eager"
+            fetchPriority="high"
+            className="h-auto w-full motion-safe:-mx-[7%] motion-safe:w-[114%] motion-safe:max-w-none"
+          />
+        </picture>
+      </h1>
 
       {/* Footer — contact and legal links only */}
       <footer className="animate-fade-in-delay-3 absolute bottom-8 left-0 right-0 z-10 px-6">
