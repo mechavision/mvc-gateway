@@ -49,7 +49,15 @@ const deckLinks = [
   },
 ];
 
-const onePagerLinks = [
+// `file: true` entries are static files (PDFs). They open in a new tab with a
+// plain link, not a client-side route change. Files under /control-room/ sit
+// behind the same staff Google sign-in as this page.
+const onePagerLinks: { label: string; href: string; file?: boolean }[] = [
+  {
+    label: "Inspection one-pager, letter size (PDF)",
+    href: "/control-room/one-pagers/machinist-one-pager.pdf",
+    file: true,
+  },
   {
     label: "Machinist prospect one-pager",
     href: "/brief/aerovision",
@@ -228,13 +236,24 @@ export default function ControlRoomPage() {
           <ul className="list-disc pl-6">
             {onePagerLinks.map((link) => (
               <li key={link.href}>
-                <Link
-                  href={link.href}
-                  prefetch={false}
-                  className={linkClassName}
-                >
-                  {link.label}
-                </Link>
+                {link.file ? (
+                  <a
+                    href={link.href}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={linkClassName}
+                  >
+                    {link.label}
+                  </a>
+                ) : (
+                  <Link
+                    href={link.href}
+                    prefetch={false}
+                    className={linkClassName}
+                  >
+                    {link.label}
+                  </Link>
+                )}
               </li>
             ))}
           </ul>
