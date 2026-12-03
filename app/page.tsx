@@ -16,25 +16,15 @@ export default function Home() {
       <AnimatedGrid />
 
       <h1 className="relative z-10 w-[min(84vw,48rem,110svh)]">
-        <picture className="block">
-          {/* The Arch film from slide 6 has extra width for the wordmark's entrance. */}
-          <source
-            media="(prefers-reduced-motion: no-preference)"
-            type="image/webp"
-            srcSet="/machinist-arch-slide-6.webp"
-            width={1366}
-            height={584}
-          />
-          <Image
-            src="/machinist-arch-bold-ivory.svg"
-            alt="Machinist"
-            width={599}
-            height={292}
-            loading="eager"
-            fetchPriority="high"
-            className="h-auto w-full motion-safe:-mx-[7%] motion-safe:w-[114%] motion-safe:max-w-none"
-          />
-        </picture>
+        <Image
+          src="/machinist-arch-middle-2-ivory.svg"
+          alt="Machinist"
+          width={599}
+          height={292}
+          loading="eager"
+          fetchPriority="high"
+          className="h-auto w-full"
+        />
       </h1>
 
       {/* Footer — contact and legal links only */}
