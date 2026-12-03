@@ -284,18 +284,70 @@ test("opt-in MACHINIST_REDIRECT_LEGACY_WEB_TO_APP=1 forwards legacy browser page
   assert.equal(brandedApi.status, 307);
   assert.equal(brandedApi.redirect, `${legacyProdOrigin}/aerovision/api/health`);
 
-  // Hosted dev, dev.machinist.co, and console host remain completely untouched.
+  // Hosted dev and dev.machinist.co remain completely untouched.
   const devJobs = await request(config, "https://dev.mechanicalvisioncorp.com/aerovision/jobs");
   assert.equal(devJobs.redirect, null);
   assert.equal(devJobs.rewrite, "https://aerovision-mvp-env-dev-mechavision.vercel.app/aerovision/jobs");
 
-  const consoleRoot = await request(config, "https://console.mechanicalvisioncorp.com/");
-  assert.equal(consoleRoot.redirect, null);
-  assert.equal(consoleRoot.rewrite, "https://aerovision-mvp.vercel.app/aerovision/console");
+  // Legacy console.mechanicalvisioncorp.com browser pages forward directly to https://machinist.co/app (1 hop, reversible 307),
+  // while API, _next chunks, encoded paths, static files, and /login (handled in middleware.ts) are preserved.
+  const legacyConsoleOrigin = "https://console.mechanicalvisioncorp.com";
+  for (const [source, target] of [
+    ["/", "/app/console"],
+    ["/?from=bookmark", "/app/console?from=bookmark"],
+    ["/console", "/app/console"],
+    ["/console/sessions?page=2", "/app/console/sessions?page=2"],
+    ["/reliability", "/app/reliability"],
+    ["/register?invite=fixture-42", "/app/join?invite=fixture-42"],
+    ["/aerovision", "/app"],
+    ["/aerovision/register?invite=fixture-42", "/app/join?invite=fixture-42"],
+    ["/aerovision/console/orgs", "/app/console/orgs"],
+  ]) {
+    const result = await request(config, legacyConsoleOrigin + source);
+    assert.equal(result.status, 307, legacyConsoleOrigin + source);
+    assert.equal(result.redirect, prodBrandedOrigin + target, legacyConsoleOrigin + source);
+  }
+
+  for (const loginPath of ["/login", "/aerovision/login"]) {
+    const loginResult = await request(
+      config,
+      `${legacyConsoleOrigin}${loginPath}?callbackUrl=${encodeURIComponent(`${legacyConsoleOrigin}/console/sessions`)}`,
+    );
+    assert.equal(loginResult.redirect, null, legacyConsoleOrigin + loginPath);
+  }
+
+  for (const [path, expectedRewrite] of [
+    ["/api/health", "https://aerovision-mvp.vercel.app/aerovision/api/health"],
+    ["/aerovision/api/health", "https://aerovision-mvp.vercel.app/aerovision/api/health"],
+    ["/_next/static/chunks/runtime.js", "https://aerovision-mvp.vercel.app/aerovision/_next/static/chunks/runtime.js"],
+    ["/aerovision/_next/static/chunks/runtime.js", "https://aerovision-mvp.vercel.app/aerovision/_next/static/chunks/runtime.js"],
+    ["/%61pi/health", "https://aerovision-mvp.vercel.app/aerovision/%61pi/health"],
+    ["/aerovision/%61pi/health", "https://aerovision-mvp.vercel.app/aerovision/%61pi/health"],
+    ["/favicon.ico", "https://aerovision-mvp.vercel.app/aerovision/favicon.ico"],
+  ]) {
+    const result = await request(config, legacyConsoleOrigin + path);
+    assert.equal(result.redirect, null, legacyConsoleOrigin + path);
+    assert.equal(result.rewrite, expectedRewrite, legacyConsoleOrigin + path);
+  }
+
+  // Staff and specs paths on console.mechanicalvisioncorp.com must NOT redirect into /app/*.
+  for (const reservedPath of ["/control-room", "/control-room/status", "/pitch", "/pitch/robots", "/specs"]) {
+    const result = await request(config, legacyConsoleOrigin + reservedPath);
+    assert.equal(result.redirect, null, legacyConsoleOrigin + reservedPath);
+  }
 
   // Spoofed hostnames must never match the escaped host regexes.
-  const spoofed = await request(config, "https://mechanicalvisioncorpXcom/aerovision/jobs");
-  assert.equal(spoofed.redirect, null);
+  const spoofedLegacy = await request(config, "https://mechanicalvisioncorpXcom/aerovision/jobs");
+  assert.equal(spoofedLegacy.redirect, null);
+
+  for (const spoofedUrl of [
+    "https://consoleXmechanicalvisioncorp.com/",
+    "https://consoleXmechanicalvisioncorp.com/api/health",
+  ]) {
+    const spoofed = await request(config, spoofedUrl);
+    assert.equal(spoofed.redirect, null, spoofedUrl);
+    assert.equal(spoofed.rewrite, null, spoofedUrl);
+  }
 });
 
 test("legacy web redirect fails closed whenever Production /app is inactive or env flag is invalid", async () => {
@@ -315,6 +367,10 @@ test("legacy web redirect fails closed whenever Production /app is inactive or e
     const legacyJobs = await request(config, `${legacyProdOrigin}/aerovision/jobs`);
     assert.equal(legacyJobs.redirect, null);
     assert.equal(legacyJobs.rewrite, "https://aerovision-mvp.vercel.app/aerovision/jobs");
+
+    const consoleRoot = await request(config, "https://console.mechanicalvisioncorp.com/");
+    assert.equal(consoleRoot.redirect, null);
+    assert.equal(consoleRoot.rewrite, "https://aerovision-mvp.vercel.app/aerovision/console");
   }
 });
 
@@ -383,6 +439,46 @@ test("middleware translates trusted legacy /aerovision/login callbacks to /app e
     translateLegacyCallbackUrlToBrandedProdApp("https://mechanicalvisioncorp.com/aerovision"),
     "https://machinist.co/app",
   );
+  assert.equal(
+    translateLegacyCallbackUrlToBrandedProdApp("https://console.mechanicalvisioncorp.com/"),
+    "https://machinist.co/app/console",
+  );
+  assert.equal(
+    translateLegacyCallbackUrlToBrandedProdApp(
+      "https://console.mechanicalvisioncorp.com/console/sessions?page=2#top",
+    ),
+    "https://machinist.co/app/console/sessions?page=2#top",
+  );
+  assert.equal(
+    translateLegacyCallbackUrlToBrandedProdApp(
+      "https://console.mechanicalvisioncorp.com/aerovision/console/orgs",
+    ),
+    "https://machinist.co/app/console/orgs",
+  );
+  assert.equal(
+    translateLegacyCallbackUrlToBrandedProdApp(
+      "https://console.mechanicalvisioncorp.com/register?invite=fixture-42",
+    ),
+    "https://machinist.co/app/join?invite=fixture-42",
+  );
+  assert.equal(
+    translateLegacyCallbackUrlToBrandedProdApp("/", {
+      requestHost: "console.mechanicalvisioncorp.com",
+    }),
+    "https://machinist.co/app/console",
+  );
+  assert.equal(
+    translateLegacyCallbackUrlToBrandedProdApp("/console/sessions", {
+      requestHost: "console.mechanicalvisioncorp.com",
+    }),
+    "https://machinist.co/app/console/sessions",
+  );
+  assert.equal(
+    translateLegacyCallbackUrlToBrandedProdApp("/", {
+      requestHost: "mechanicalvisioncorp.com",
+    }),
+    null,
+  );
   for (const untrusted of [
     "https://evil.example/aerovision/jobs",
     "//evil.example/aerovision/jobs",
@@ -400,10 +496,26 @@ test("middleware translates trusted legacy /aerovision/login callbacks to /app e
     "/aerovision//_next/static/a.js",
     "https://mechanicalvisioncorp.com/aerovision/_next/static/a.js",
     "https://mechanicalvisioncorp.com/aerovision/%61pi/health",
+    "https://console.mechanicalvisioncorp.com/api/health",
+    "https://console.mechanicalvisioncorp.com/_next/static/a.js",
+    "https://console.mechanicalvisioncorp.com/%61pi/health",
+    "https://console.mechanicalvisioncorp.com/login",
+    "https://console.mechanicalvisioncorp.com/aerovision/login",
+    "https://mechanicalvisioncorp.com/aerovision/login",
+    "https://console.mechanicalvisioncorp.com/control-room",
+    "https://console.mechanicalvisioncorp.com/control-room-architecture.html",
+    "https://console.mechanicalvisioncorp.com/pitch/robots",
+    "/aerovision/login",
     "/aerovision\\evil",
   ]) {
     assert.equal(translateLegacyCallbackUrlToBrandedProdApp(untrusted), null, untrusted);
   }
+  assert.equal(
+    translateLegacyCallbackUrlToBrandedProdApp("/login", {
+      requestHost: "console.mechanicalvisioncorp.com",
+    }),
+    null,
+  );
 
   const activeEnv = {
     NODE_ENV: "production",
@@ -429,14 +541,56 @@ test("middleware translates trusted legacy /aerovision/login callbacks to /app e
     assert.equal(loc.searchParams.get("error"), "SessionRequired");
   }
 
-  // Matcher must include /aerovision/login.
-  assert.equal(
-    unstable_doesMiddlewareMatch({
-      config: exportsObj.config,
-      url: "https://mechanicalvisioncorp.com/aerovision/login",
-    }),
-    true,
-  );
+  // Matcher must include /aerovision/login and /login.
+  for (const matchedUrl of [
+    "https://mechanicalvisioncorp.com/aerovision/login",
+    "https://console.mechanicalvisioncorp.com/login",
+    "https://console.mechanicalvisioncorp.com/aerovision/login",
+  ]) {
+    assert.equal(
+      unstable_doesMiddlewareMatch({
+        config: exportsObj.config,
+        url: matchedUrl,
+      }),
+      true,
+      matchedUrl,
+    );
+  }
+
+  // Console host /login and /aerovision/login forward cleanly to https://machinist.co/app/login with translated callbackUrl.
+  for (const [path, rawCallback, expectedCallback] of [
+    ["/login", "https://console.mechanicalvisioncorp.com/", "https://machinist.co/app/console"],
+    ["/login", "/console/sessions?page=2", "https://machinist.co/app/console/sessions?page=2"],
+    [
+      "/aerovision/login",
+      "https://console.mechanicalvisioncorp.com/aerovision/console/orgs",
+      "https://machinist.co/app/console/orgs",
+    ],
+  ]) {
+    const res = await runMiddlewareWithEnv(
+      activeEnv,
+      `https://console.mechanicalvisioncorp.com${path}?callbackUrl=${encodeURIComponent(rawCallback)}`,
+      "console.mechanicalvisioncorp.com",
+    );
+    assert.equal(res.status, 307, path);
+    const loc = new URL(res.headers.get("location") ?? "");
+    assert.equal(`${loc.origin}${loc.pathname}`, "https://machinist.co/app/login");
+    assert.equal(loc.searchParams.get("callbackUrl"), expectedCallback);
+  }
+
+  // Non-console /login (including /login.json) never redirects and never hits the staff gate.
+  for (const [host, path] of [
+    ["machinist.co", "/login"],
+    ["mechanicalvisioncorp.com", "/login"],
+    ["dev.mechanicalvisioncorp.com", "/login"],
+    ["console.mechanicalvisioncorp.com", "/login.json"],
+    ["machinist.co", "/login.json"],
+  ]) {
+    const res = await runMiddlewareWithEnv(activeEnv, `https://${host}${path}`, host);
+    assert.equal(res.status, 200, host + path);
+    assert.equal(res.headers.get("x-middleware-next"), "1", host + path);
+    assert.equal(res.headers.get("location"), null, host + path);
+  }
 
   // Untrusted callbackUrl is NOT rewritten to machinist.co (stays rejected by branded /app/login).
   const untrustedRes = await runMiddlewareWithEnv(
@@ -475,8 +629,8 @@ test("middleware translates trusted legacy /aerovision/login callbacks to /app e
     assert.equal(jsonVariant.headers.get("location"), null);
   }
 
-  // Dev and console hosts never redirect and never hit the staff gate.
-  for (const host of ["dev.mechanicalvisioncorp.com", "console.mechanicalvisioncorp.com"]) {
+  // Dev host never redirects and never hits the staff gate.
+  for (const host of ["dev.mechanicalvisioncorp.com"]) {
     const res = await runMiddlewareWithEnv(
       activeEnv,
       `https://${host}/aerovision/login?callbackUrl=https%3A%2F%2F${host}%2Faerovision%2Fjobs`,

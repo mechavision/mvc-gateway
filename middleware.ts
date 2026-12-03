@@ -14,12 +14,18 @@ import {
 // deck is gated here and again by the deck app itself (its own vercel.app
 // address is public).
 export async function middleware(request: NextRequest) {
-  // Opt-in Step 4 cutover for /aerovision/login: translate trusted legacy
-  // callbackUrl query parameters (e.g. /aerovision/console/sessions) into
-  // https://machinist.co/app equivalents before forwarding. Guard the entire
-  // /aerovision prefix here so Next.js matcher expansions (e.g. /aerovision/login.json)
+  // Opt-in Step 4 cutover for legacy login routes (/aerovision/login on any
+  // legacy Production host, and /login on console.mechanicalvisioncorp.com):
+  // translate trusted legacy callbackUrl query parameters into
+  // https://machinist.co/app equivalents before forwarding. Guard both prefixes
+  // here so Next.js matcher expansions (e.g. /aerovision/login.json, /login.json)
   // can never fall through to the staff gate.
-  if (request.nextUrl.pathname.startsWith("/aerovision")) {
+  if (
+    request.nextUrl.pathname.startsWith("/aerovision") ||
+    request.nextUrl.pathname === "/login" ||
+    request.nextUrl.pathname.startsWith("/login/") ||
+    request.nextUrl.pathname.startsWith("/login.")
+  ) {
     const legacyLoginRedirect = buildLegacyLoginRedirectUrl(
       request.nextUrl,
       request.headers.get("host"),
@@ -63,6 +69,7 @@ export async function middleware(request: NextRequest) {
 export const config = {
   matcher: [
     "/aerovision/login",
+    "/login",
     "/control-room",
     "/control-room/:path*",
     "/control-room-architecture.html",

@@ -1,8 +1,10 @@
 const BRANDED_PROD_ORIGIN = "https://machinist.co";
+const LEGACY_CONSOLE_HOST = "console.mechanicalvisioncorp.com";
 
 const LEGACY_WEB_REDIRECT_HOSTS = new Set([
   "mechanicalvisioncorp.com",
   "www.mechanicalvisioncorp.com",
+  LEGACY_CONSOLE_HOST,
   "machinist.co",
   "www.machinist.co",
   "varnic.ai",
@@ -12,6 +14,7 @@ const LEGACY_WEB_REDIRECT_HOSTS = new Set([
 const TRUSTED_LEGACY_CALLBACK_HOSTS = new Set([
   "mechanicalvisioncorp.com",
   "www.mechanicalvisioncorp.com",
+  LEGACY_CONSOLE_HOST,
 ]);
 
 export function resolveBrandedProdAppOrigin(
@@ -37,12 +40,12 @@ export function shouldRedirectLegacyWebToBrandedProdApp(
   );
 }
 
-// Translates a trusted legacy /aerovision login callbackUrl (absolute
-// https://[www.]mechanicalvisioncorp.com/aerovision... or relative /aerovision...)
-// into its https://machinist.co/app equivalent so branded /app/login preserves the
-// return destination instead of dropping back to /app/jobs.
+// Translates a trusted legacy /aerovision or console.mechanicalvisioncorp.com
+// login callbackUrl into its https://machinist.co/app equivalent so branded
+// /app/login preserves the return destination instead of dropping back to /app/jobs.
 export function translateLegacyCallbackUrlToBrandedProdApp(
   rawCallbackUrl: string | null | undefined,
+  options?: { requestHost?: string | null },
 ): string | null {
   if (!rawCallbackUrl || /[\u0000-\u001f\u007f]/.test(rawCallbackUrl)) {
     return null;
@@ -52,10 +55,17 @@ export function translateLegacyCallbackUrlToBrandedProdApp(
     return null;
   }
 
+  const normalizedRequestHost =
+    options?.requestHost?.split(",")[0]?.trim().replace(/:\d+$/, "").toLowerCase() ?? "";
+  const relativeBase =
+    normalizedRequestHost === LEGACY_CONSOLE_HOST
+      ? `https://${LEGACY_CONSOLE_HOST}`
+      : "https://mechanicalvisioncorp.com";
+
   let parsed: URL;
   try {
     parsed = trimmed.startsWith("/")
-      ? new URL(trimmed, "https://mechanicalvisioncorp.com")
+      ? new URL(trimmed, relativeBase)
       : new URL(trimmed);
   } catch {
     return null;
@@ -63,12 +73,13 @@ export function translateLegacyCallbackUrlToBrandedProdApp(
 
   // Validate the parsed URL unconditionally in both relative and absolute
   // branches so parser normalization can never smuggle an external origin.
+  const parsedHost = parsed.hostname.toLowerCase();
   if (
     parsed.protocol !== "https:" ||
     parsed.port !== "" ||
     parsed.username !== "" ||
     parsed.password !== "" ||
-    !TRUSTED_LEGACY_CALLBACK_HOSTS.has(parsed.hostname.toLowerCase()) ||
+    !TRUSTED_LEGACY_CALLBACK_HOSTS.has(parsedHost) ||
     parsed.pathname.includes("//")
   ) {
     return null;
@@ -84,6 +95,7 @@ export function translateLegacyCallbackUrlToBrandedProdApp(
     if (
       firstSegment === "api" ||
       firstSegment === "_next" ||
+      firstSegment === "login" ||
       firstSegment.includes("%")
     ) {
       return null;
@@ -92,6 +104,30 @@ export function translateLegacyCallbackUrlToBrandedProdApp(
       translatedPath = "/app/join";
     } else {
       translatedPath = `/app/${suffix}`;
+    }
+  } else if (parsedHost === LEGACY_CONSOLE_HOST) {
+    if (pathname === "/") {
+      translatedPath = "/app/console";
+    } else {
+      const suffix = pathname.slice(1);
+      const firstSegment = suffix.split("/", 1)[0].toLowerCase();
+      if (
+        firstSegment === "api" ||
+        firstSegment === "_next" ||
+        firstSegment === "login" ||
+        firstSegment === "control-room" ||
+        firstSegment === "control-room-architecture.html" ||
+        firstSegment === "pitch" ||
+        firstSegment === "specs" ||
+        firstSegment.includes("%")
+      ) {
+        return null;
+      }
+      if (suffix === "register" || suffix === "register/") {
+        translatedPath = "/app/join";
+      } else {
+        translatedPath = `/app/${suffix}`;
+      }
     }
   } else {
     return null;
@@ -111,12 +147,6 @@ export function buildLegacyLoginRedirectUrl(
   if (!shouldRedirectLegacyWebToBrandedProdApp(env)) {
     return null;
   }
-  if (
-    requestUrl.pathname !== "/aerovision/login" &&
-    requestUrl.pathname !== "/aerovision/login/"
-  ) {
-    return null;
-  }
 
   const rawHost = (hostHeader ?? requestUrl.host).split(",")[0]?.trim() ?? "";
   const hostname = rawHost.replace(/:\d+$/, "").toLowerCase();
@@ -124,10 +154,22 @@ export function buildLegacyLoginRedirectUrl(
     return null;
   }
 
+  const isLegacyAerovisionLogin =
+    requestUrl.pathname === "/aerovision/login" ||
+    requestUrl.pathname === "/aerovision/login/";
+  const isLegacyConsoleLogin =
+    hostname === LEGACY_CONSOLE_HOST &&
+    (requestUrl.pathname === "/login" || requestUrl.pathname === "/login/");
+  if (!isLegacyAerovisionLogin && !isLegacyConsoleLogin) {
+    return null;
+  }
+
   const target = new URL("/app/login", BRANDED_PROD_ORIGIN);
   requestUrl.searchParams.forEach((value, key) => {
     if (key === "callbackUrl") {
-      const translated = translateLegacyCallbackUrlToBrandedProdApp(value);
+      const translated = translateLegacyCallbackUrlToBrandedProdApp(value, {
+        requestHost: hostname,
+      });
       target.searchParams.append(key, translated ?? value);
     } else {
       target.searchParams.append(key, value);
