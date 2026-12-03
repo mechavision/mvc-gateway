@@ -12,7 +12,7 @@
 
 import nextConfig from "../next.config.ts";
 
-const DEV_HOST = "dev.mechanicalvisioncorp.com";
+const DEV_HOSTS = ["dev\\.machinist\\.co\\.?", "dev.mechanicalvisioncorp.com"];
 const PRODUCTION_DESTINATIONS =
   /https:\/\/(aerovision-mvp|aerovision-seed-deck)\.vercel\.app\//;
 
@@ -31,34 +31,38 @@ if (!Array.isArray(beforeFiles)) {
 }
 
 const failures = [];
+let totalDevRules = 0;
 
-const devRules = beforeFiles
-  .map((rule, index) => ({ rule, index }))
-  .filter(({ rule }) => hostOf(rule) === DEV_HOST);
+for (const devHost of DEV_HOSTS) {
+  const devRules = beforeFiles
+    .map((rule, index) => ({ rule, index }))
+    .filter(({ rule }) => hostOf(rule) === devHost);
+  totalDevRules += devRules.length;
 
-if (devRules.length === 0) {
-  failures.push(
-    `No rewrites scoped to host ${DEV_HOST} found in beforeFiles. ` +
-      "The hosted-dev isolation rules are missing.",
-  );
-}
-
-for (const { rule, index } of devRules) {
-  const unscopedIndex = beforeFiles.findIndex(
-    (candidate) => candidate.source === rule.source && hostOf(candidate) === null,
-  );
-  if (unscopedIndex !== -1 && unscopedIndex < index) {
+  if (devRules.length === 0) {
     failures.push(
-      `Unscoped Production rewrite for source "${rule.source}" at position ` +
-        `${unscopedIndex} precedes the ${DEV_HOST} rule at position ${index}. ` +
-        "Hosted dev would proxy to Production.",
+      `No rewrites scoped to host ${devHost} found in beforeFiles. ` +
+        "The hosted-dev isolation rules are missing.",
     );
   }
-  if (PRODUCTION_DESTINATIONS.test(`${rule.destination}/`)) {
-    failures.push(
-      `Hosted-dev rewrite for source "${rule.source}" points at a Production ` +
-        `destination: ${rule.destination}`,
+
+  for (const { rule, index } of devRules) {
+    const unscopedIndex = beforeFiles.findIndex(
+      (candidate) => candidate.source === rule.source && hostOf(candidate) === null,
     );
+    if (unscopedIndex !== -1 && unscopedIndex < index) {
+      failures.push(
+        `Unscoped Production rewrite for source "${rule.source}" at position ` +
+          `${unscopedIndex} precedes the ${devHost} rule at position ${index}. ` +
+          "Hosted dev would proxy to Production.",
+      );
+    }
+    if (PRODUCTION_DESTINATIONS.test(`${rule.destination}/`)) {
+      failures.push(
+        `Hosted-dev rewrite for source "${rule.source}" points at a Production ` +
+          `destination: ${rule.destination}`,
+      );
+    }
   }
 }
 
@@ -71,6 +75,6 @@ if (failures.length > 0) {
 }
 
 console.log(
-  `check:rewrite-ordering OK: ${devRules.length} hosted-dev rules precede the ` +
+  `check:rewrite-ordering OK: ${totalDevRules} hosted-dev rules precede the ` +
     "unscoped Production rewrites.",
 );
