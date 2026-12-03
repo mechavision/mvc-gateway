@@ -120,7 +120,7 @@ test("activated Production /app proxies machinist.co/app and canonicalizes www.m
 
   const devShort = await request(config, "https://dev.machinist.co/app?from=dev");
   assert.equal(devShort.status, 307);
-  assert.equal(devShort.redirect, "https://dev.mechanicalvisioncorp.com/aerovision?from=dev");
+  assert.equal(devShort.redirect, "https://dev.machinist.co/aerovision?from=dev");
 
   const nonApp = await request(config, `${prodBrandedOrigin}/application`);
   assert.equal(nonApp.redirect, null);

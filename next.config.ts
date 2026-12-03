@@ -40,27 +40,35 @@ const nextConfig: NextConfig = {
     optimizePackageImports: ["lucide-react"],
   },
   async redirects() {
-    const devHost = [{ type: "host" as const, value: "dev\\.machinist\\.co" }];
-    const hostedDevOrigin = "https://dev.mechanicalvisioncorp.com";
+    const devHost = [{ type: "host" as const, value: "dev\\.machinist\\.co\\.?" }];
+    const brandedDevOrigin = "https://dev.machinist.co";
 
     return [
-      // Handle this host first so it cannot fall through to Production rewrites.
+      // Handle dev.machinist.co shortcuts first so / and /app* land directly on
+      // hosted dev (/aerovision*) on dev.machinist.co without bouncing through
+      // dev.mechanicalvisioncorp.com or falling through to Production rewrites.
+      {
+        source: "/",
+        has: devHost,
+        destination: `${brandedDevOrigin}/aerovision`,
+        permanent: false,
+      },
       {
         source: "/app",
         has: devHost,
-        destination: `${hostedDevOrigin}/aerovision`,
+        destination: `${brandedDevOrigin}/aerovision`,
         permanent: false,
       },
       {
         source: "/app/join",
         has: devHost,
-        destination: `${hostedDevOrigin}/aerovision/register`,
+        destination: `${brandedDevOrigin}/aerovision/register`,
         permanent: false,
       },
       {
-        source: "/:path*",
+        source: "/app/:path*",
         has: devHost,
-        destination: `${hostedDevOrigin}/:path*`,
+        destination: `${brandedDevOrigin}/aerovision/:path*`,
         permanent: false,
       },
       // machinist.co/app either proxies to the pinned Production /app deployment
@@ -394,7 +402,32 @@ const nextConfig: NextConfig = {
             "https://aerovision-mvp.vercel.app/aerovision/:path*",
         },
         // Hosted dev must never proxy to Production. These rules intentionally
-        // precede the unscoped Production rewrites below.
+        // precede the unscoped Production rewrites below. Trailing optional dot
+        // prevents FQDN forms (dev.machinist.co.) from falling through to Production.
+        {
+          source: "/aerovision",
+          has: [{ type: "host", value: "dev\\.machinist\\.co\\.?" }],
+          destination:
+            "https://aerovision-mvp-env-dev-mechavision.vercel.app/aerovision",
+        },
+        {
+          source: "/aerovision/:path*",
+          has: [{ type: "host", value: "dev\\.machinist\\.co\\.?" }],
+          destination:
+            "https://aerovision-mvp-env-dev-mechavision.vercel.app/aerovision/:path*",
+        },
+        {
+          source: "/pitch",
+          has: [{ type: "host", value: "dev\\.machinist\\.co\\.?" }],
+          destination:
+            "https://aerovision-seed-deck-env-dev-mechavision.vercel.app/pitch",
+        },
+        {
+          source: "/pitch/:path*",
+          has: [{ type: "host", value: "dev\\.machinist\\.co\\.?" }],
+          destination:
+            "https://aerovision-seed-deck-env-dev-mechavision.vercel.app/pitch/:path*",
+        },
         {
           source: "/aerovision",
           has: [{ type: "host", value: "dev.mechanicalvisioncorp.com" }],
