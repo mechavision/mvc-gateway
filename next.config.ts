@@ -44,15 +44,12 @@ const nextConfig: NextConfig = {
     const brandedDevOrigin = "https://dev.machinist.co";
 
     return [
-      // Handle dev.machinist.co shortcuts first so / and /app* land directly on
+      // Handle dev.machinist.co /app* shortcuts here so they land directly on
       // hosted dev (/aerovision*) on dev.machinist.co without bouncing through
       // dev.mechanicalvisioncorp.com or falling through to Production rewrites.
-      {
-        source: "/",
-        has: devHost,
-        destination: `${brandedDevOrigin}/aerovision`,
-        permanent: false,
-      },
+      // The dev.machinist.co root ("/") shortcut lives in middleware.ts so
+      // OPTIONS / returns 204 instead of 307-redirecting into a streaming HTML
+      // response during browser preflight probes.
       {
         source: "/app",
         has: devHost,
