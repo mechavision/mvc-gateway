@@ -13,13 +13,47 @@ import {
 // /pitch/robots. The /pitch rewrite to the seed deck runs after this, so the
 // deck is gated here and again by the deck app itself (its own vercel.app
 // address is public).
+function isStaffProtectedPath(pathname: string): boolean {
+  return (
+    pathname === "/control-room" ||
+    pathname.startsWith("/control-room/") ||
+    pathname === "/control-room-architecture.html" ||
+    pathname === "/pitch" ||
+    pathname.startsWith("/pitch/")
+  );
+}
+
 export async function middleware(request: NextRequest) {
+  // Keep the dev.machinist.co root ("/") shortcut in middleware so OPTIONS /
+  // returns 204 (matching dev.mechanicalvisioncorp.com) instead of redirecting
+  // into a streaming Next.js HTML response during same-origin preflight probes.
+  if (request.nextUrl.pathname === "/") {
+    const normalizedHost = (
+      request.headers.get("host") ||
+      request.nextUrl.host ||
+      ""
+    )
+      .trim()
+      .toLowerCase()
+      .replace(/:\d+$/, "")
+      .replace(/\.+$/, "");
+    if (normalizedHost === "dev.machinist.co") {
+      if (request.method === "OPTIONS") {
+        return new NextResponse(null, { status: 204 });
+      }
+      const destination = new URL(
+        `/aerovision${request.nextUrl.search}`,
+        "https://dev.machinist.co",
+      );
+      return NextResponse.redirect(destination, 307);
+    }
+    return NextResponse.next();
+  }
+
   // Opt-in Step 4 cutover for legacy login routes (/aerovision/login on any
   // legacy Production host, and /login on console.mechanicalvisioncorp.com):
   // translate trusted legacy callbackUrl query parameters into
-  // https://machinist.co/app equivalents before forwarding. Guard both prefixes
-  // here so Next.js matcher expansions (e.g. /aerovision/login.json, /login.json)
-  // can never fall through to the staff gate.
+  // https://machinist.co/app equivalents before forwarding.
   if (
     request.nextUrl.pathname.startsWith("/aerovision") ||
     request.nextUrl.pathname === "/login" ||
@@ -34,6 +68,12 @@ export async function middleware(request: NextRequest) {
     return legacyLoginRedirect
       ? NextResponse.redirect(legacyLoginRedirect, 307)
       : NextResponse.next();
+  }
+
+  // Fail open for any non-staff matcher expansion (such as Next.js expanding
+  // "/" to "/index" or "/index.json") so public paths never hit the staff gate.
+  if (!isStaffProtectedPath(request.nextUrl.pathname)) {
+    return NextResponse.next();
   }
 
   // Local-dev only: `npm run dev:open` skips the gate. NODE_ENV is
@@ -68,6 +108,7 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
+    "/",
     "/aerovision/login",
     "/login",
     "/control-room",
