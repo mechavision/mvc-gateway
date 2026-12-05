@@ -80,6 +80,26 @@ test("machinist.co/app redirects cleanly to legacy Production when opt-in proxy 
   }
 });
 
+test("machinist.co/research pages redirect to the product app on its own origin", async () => {
+  const legacy = await loadConfig(prodEnv);
+  for (const origin of [prodBrandedOrigin, wwwProdBrandedOrigin]) {
+    const result = await request(legacy, `${origin}/research/mechabench-minusone?from=share`);
+    assert.equal(result.status, 307, origin);
+    assert.equal(result.redirect, `${legacyProdOrigin}/aerovision/research/mechabench-minusone?from=share`, origin);
+  }
+
+  const activated = await loadConfig({ ...prodEnv, MACHINIST_PROD_APP_ORIGIN: deployment });
+  for (const origin of [prodBrandedOrigin, wwwProdBrandedOrigin]) {
+    const result = await request(activated, `${origin}/research/mechabench-minusone`);
+    assert.equal(result.status, 307, origin);
+    assert.equal(result.redirect, `${prodBrandedOrigin}/app/research/mechabench-minusone`, origin);
+  }
+
+  // The bare /research path has no page in the app, so the gateway leaves it alone.
+  const bare = await request(legacy, `${prodBrandedOrigin}/research`);
+  assert.equal(bare.redirect, null);
+});
+
 test("activated Production /app proxies machinist.co/app and canonicalizes www.machinist.co/app", async () => {
   const config = await loadConfig({ ...prodEnv, MACHINIST_PROD_APP_ORIGIN: deployment });
   const rewrites = await config.rewrites();
