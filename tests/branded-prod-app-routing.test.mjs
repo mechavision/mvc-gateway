@@ -80,7 +80,7 @@ test("machinist.co/app redirects cleanly to legacy Production when opt-in proxy 
   }
 });
 
-test("machinist.co/research pages redirect to the product app on its own origin", async () => {
+test("machinist.co/research pages: in place with the pinned app, else a redirect to the legacy origin", async () => {
   const legacy = await loadConfig(prodEnv);
   for (const origin of [prodBrandedOrigin, wwwProdBrandedOrigin]) {
     const result = await request(legacy, `${origin}/research/mechabench-minusone?from=share`);
@@ -89,15 +89,19 @@ test("machinist.co/research pages redirect to the product app on its own origin"
   }
 
   const activated = await loadConfig({ ...prodEnv, MACHINIST_PROD_APP_ORIGIN: deployment });
-  for (const origin of [prodBrandedOrigin, wwwProdBrandedOrigin]) {
-    const result = await request(activated, `${origin}/research/mechabench-minusone`);
-    assert.equal(result.status, 307, origin);
-    assert.equal(result.redirect, `${prodBrandedOrigin}/app/research/mechabench-minusone`, origin);
-  }
+  const inPlace = await request(activated, `${prodBrandedOrigin}/research/mechabench-minusone?from=share`);
+  assert.equal(inPlace.redirect, null);
+  assert.equal(inPlace.rewrite, `${deployment}/app/research/mechabench-minusone?from=share`);
+  const www = await request(activated, `${wwwProdBrandedOrigin}/research/mechabench-minusone`);
+  assert.equal(www.status, 307);
+  assert.equal(www.redirect, `${prodBrandedOrigin}/research/mechabench-minusone`);
 
   // The bare /research path has no page in the app, so the gateway leaves it alone.
-  const bare = await request(legacy, `${prodBrandedOrigin}/research`);
-  assert.equal(bare.redirect, null);
+  for (const config of [legacy, activated]) {
+    const bare = await request(config, `${prodBrandedOrigin}/research`);
+    assert.equal(bare.redirect, null);
+    assert.equal(bare.rewrite, null);
+  }
 });
 
 test("activated Production /app proxies machinist.co/app and canonicalizes www.machinist.co/app", async () => {
