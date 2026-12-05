@@ -66,6 +66,7 @@ test("dev.machinist.co /app shortcuts stay on dev.machinist.co and keep query pa
     ["/app?from=shortcut", "/aerovision?from=shortcut"],
     ["/app/join?invite=fixture-42&returnTo=%2Fjobs", "/aerovision/register?invite=fixture-42&returnTo=%2Fjobs"],
     ["/app/jobs/42?tab=review", "/aerovision/jobs/42?tab=review"],
+    ["/research/mechabench-minusone", "/aerovision/research/mechabench-minusone"],
   ]) {
     const response = await route(shortOrigin + path);
     assert.equal(response.status, 307, path);
