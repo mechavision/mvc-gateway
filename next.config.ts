@@ -68,12 +68,6 @@ const nextConfig: NextConfig = {
         destination: `${brandedDevOrigin}/aerovision/:path*`,
         permanent: false,
       },
-      {
-        source: "/research/:path+",
-        has: devHost,
-        destination: `${brandedDevOrigin}/aerovision/research/:path+`,
-        permanent: false,
-      },
       // machinist.co/app either proxies to the pinned Production /app deployment
       // (when MACHINIST_PROD_APP_ORIGIN is set) or redirects cleanly to the
       // legacy Production /aerovision origin so /app never 404s.
@@ -145,18 +139,26 @@ const nextConfig: NextConfig = {
               permanent: false,
             },
           ])),
-      // machinist.co/research/<page> opens Machinist Research pages that live in
+      // machinist.co/research/<page> shows Machinist Research pages that live in
       // the product app (for example /research/mechabench-minusone, staff-only
-      // there). Redirect instead of rewrite: the app's sign-in cookie and
-      // basePath belong to its own origin, the same as /app above.
-      ...[brandedProdHost, wwwBrandedProdHost].map((host) => ({
-        source: "/research/:path+",
-        has: host,
-        destination: brandedProdAppOrigin
-          ? `${brandedProdOrigin}/app/research/:path+`
-          : `${legacyProdOrigin}/aerovision/research/:path+`,
-        permanent: false,
-      })),
+      // there). With the pinned /app deployment, machinist.co serves them in place
+      // (see the rewrites) and www.machinist.co goes to machinist.co. Without it,
+      // they redirect to the legacy origin, where the app's sign-in cookie lives.
+      ...(brandedProdAppOrigin
+        ? [
+            {
+              source: "/research/:path+",
+              has: wwwBrandedProdHost,
+              destination: `${brandedProdOrigin}/research/:path+`,
+              permanent: false,
+            },
+          ]
+        : [brandedProdHost, wwwBrandedProdHost].map((host) => ({
+            source: "/research/:path+",
+            has: host,
+            destination: `${legacyProdOrigin}/aerovision/research/:path+`,
+            permanent: false,
+          }))),
       // Keep the standalone control-room deployment focused on the internal page
       // without changing the public homepage on machinist.co.
       {
@@ -431,6 +433,15 @@ const nextConfig: NextConfig = {
           destination:
             "https://aerovision-mvp-env-dev-mechavision.vercel.app/aerovision/:path*",
         },
+        // dev.machinist.co/research/<page> serves the hosted-dev app's research
+        // pages in place, so the address stays /research/<page>. The page loads
+        // its scripts and files from /aerovision, which the rules above proxy.
+        {
+          source: "/research/:path+",
+          has: [{ type: "host", value: "dev\\.machinist\\.co\\.?" }],
+          destination:
+            "https://aerovision-mvp-env-dev-mechavision.vercel.app/aerovision/research/:path+",
+        },
         {
           source: "/pitch",
           has: [{ type: "host", value: "dev\\.machinist\\.co\\.?" }],
@@ -478,6 +489,13 @@ const nextConfig: NextConfig = {
                 source: "/app/:path+",
                 has: brandedProdHost,
                 destination: `${brandedProdAppOrigin}/app/:path*`,
+              },
+              // Research pages in place at machinist.co/research/<page>; their
+              // scripts and files load from /app, proxied by the rules above.
+              {
+                source: "/research/:path+",
+                has: brandedProdHost,
+                destination: `${brandedProdAppOrigin}/app/research/:path+`,
               },
             ]
           : []),

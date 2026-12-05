@@ -66,7 +66,6 @@ test("dev.machinist.co /app shortcuts stay on dev.machinist.co and keep query pa
     ["/app?from=shortcut", "/aerovision?from=shortcut"],
     ["/app/join?invite=fixture-42&returnTo=%2Fjobs", "/aerovision/register?invite=fixture-42&returnTo=%2Fjobs"],
     ["/app/jobs/42?tab=review", "/aerovision/jobs/42?tab=review"],
-    ["/research/mechabench-minusone", "/aerovision/research/mechabench-minusone"],
   ]) {
     const response = await route(shortOrigin + path);
     assert.equal(response.status, 307, path);
@@ -76,6 +75,19 @@ test("dev.machinist.co /app shortcuts stay on dev.machinist.co and keep query pa
   // Root "/" is handled in middleware so OPTIONS / returns 204 instead of 307.
   const rootConfigResponse = await route(`${shortOrigin}/`);
   assert.equal(getRedirectUrl(rootConfigResponse), null);
+});
+
+test("dev.machinist.co/research pages are served in place from hosted dev", async () => {
+  for (const origin of [shortOrigin, "https://dev.machinist.co."]) {
+    const response = await route(`${origin}/research/mechabench-minusone?from=share`);
+    assert.equal(getRedirectUrl(response), null, origin);
+    assert.equal(
+      getRewrittenUrl(response),
+      "https://aerovision-mvp-env-dev-mechavision.vercel.app/aerovision/research/mechabench-minusone?from=share",
+      origin,
+    );
+  }
+  assert.equal(getRewrittenUrl(await route(`${shortOrigin}/research`)), null);
 });
 
 test("middleware redirects GET / on dev.machinist.co to /aerovision and answers OPTIONS / with 204", async () => {
