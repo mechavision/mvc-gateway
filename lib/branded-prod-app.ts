@@ -1,5 +1,6 @@
 const BRANDED_PROD_ORIGIN = "https://machinist.co";
 const LEGACY_CONSOLE_HOST = "console.mechanicalvisioncorp.com";
+const IMMUTABLE_APP_ORIGIN = /^https:\/\/aerovision-[a-z0-9]{9,}-mechavision\.vercel\.app$/;
 
 const LEGACY_WEB_REDIRECT_HOSTS = new Set([
   "mechanicalvisioncorp.com",
@@ -17,15 +18,33 @@ const TRUSTED_LEGACY_CALLBACK_HOSTS = new Set([
   LEGACY_CONSOLE_HOST,
 ]);
 
+function isProductionAppEnvironment(
+  env: Readonly<Record<string, string | undefined>>,
+): boolean {
+  return env.VERCEL_ENV === "production" &&
+    (!env.VERCEL_TARGET_ENV || env.VERCEL_TARGET_ENV === "production");
+}
+
 export function resolveBrandedProdAppOrigin(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): string | null {
   const configured = env.MACHINIST_PROD_APP_ORIGIN?.trim() ?? "";
-  return env.VERCEL_ENV === "production" &&
-    (!env.VERCEL_TARGET_ENV || env.VERCEL_TARGET_ENV === "production") &&
-    /^https:\/\/aerovision-[a-z0-9]{9,}-mechavision\.vercel\.app$/.test(configured)
+  return isProductionAppEnvironment(env) && IMMUTABLE_APP_ORIGIN.test(configured)
     ? configured
     : null;
+}
+
+export function resolveBrandedProdCaptureOrigin(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): string | null {
+  const configured = env.MACHINIST_PROD_CAPTURE_ORIGIN?.trim();
+  if (!isProductionAppEnvironment(env) || !configured) {
+    return null;
+  }
+  if (!IMMUTABLE_APP_ORIGIN.test(configured)) {
+    throw new Error("MACHINIST_PROD_CAPTURE_ORIGIN must be an immutable production app origin");
+  }
+  return configured;
 }
 
 // Opt-in switch to forward legacy Production browser pages on /aerovision to

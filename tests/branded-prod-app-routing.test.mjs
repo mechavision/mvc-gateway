@@ -22,6 +22,7 @@ const prodBrandedOrigin = "https://machinist.co";
 const wwwProdBrandedOrigin = "https://www.machinist.co";
 const legacyProdOrigin = "https://mechanicalvisioncorp.com";
 const deployment = "https://aerovision-fixture01-mechavision.vercel.app";
+const captureDeployment = "https://aerovision-fixture02-mechavision.vercel.app";
 const prodEnv = { VERCEL_ENV: "production", VERCEL_TARGET_ENV: "production" };
 let configLoadCount = 0;
 
@@ -31,6 +32,7 @@ async function loadConfig(overrides) {
     "VERCEL_TARGET_ENV",
     "MACHINIST_PROD_APP_ORIGIN",
     "MACHINIST_PROD_BENCH_ORIGIN",
+    "MACHINIST_PROD_CAPTURE_ORIGIN",
     "MACHINIST_REDIRECT_LEGACY_WEB_TO_APP",
   ];
   const prior = Object.fromEntries(envNames.map((name) => [name, process.env[name]]));
@@ -149,6 +151,99 @@ test("activated Production /app proxies machinist.co/app and canonicalizes www.m
   const nonApp = await request(config, `${prodBrandedOrigin}/application`);
   assert.equal(nonApp.redirect, null);
   assert.equal(nonApp.rewrite, null);
+});
+
+const capturePaths = [
+  "/app/api/devices",
+  "/app/api/devices/heartbeat",
+  "/app/api/devices/evidence/multipart?fixture=cap%2F123",
+  "/app/api/mobile",
+  "/app/api/mobile/sessions/fixture-session",
+  "/app/api/sessions/fixture-session/pairing-code",
+  "/app/api/webhooks/livekit",
+];
+const ordinaryAppPaths = [
+  "/app/jobs?view=live",
+  "/app/api/auth/callback/google?state=fixture",
+  "/app/api/devices-docs",
+  "/app/api/sessions/fixture-session",
+  "/app/api/sessions/fixture-session/pairing-code/extra",
+  "/app/api/webhooks/livekit-other",
+  "/app/report/api/devices",
+];
+
+test("pinning capture keeps canonical Production device traffic on one build across web releases", async () => {
+  for (const webOrigin of [deployment, "https://aerovision-fixture03-mechavision.vercel.app"]) {
+    const config = await loadConfig({
+      ...prodEnv,
+      MACHINIST_PROD_APP_ORIGIN: webOrigin,
+      MACHINIST_PROD_CAPTURE_ORIGIN: captureDeployment,
+    });
+    for (const path of capturePaths) {
+      const result = await request(config, prodBrandedOrigin + path);
+      assert.equal(result.redirect, null, path);
+      assert.equal(result.rewrite, captureDeployment + path, path);
+    }
+    for (const path of ordinaryAppPaths) {
+      const result = await request(config, prodBrandedOrigin + path);
+      assert.equal(result.redirect, null, path);
+      assert.equal(result.rewrite, webOrigin + path, path);
+    }
+    const www = await request(config, wwwProdBrandedOrigin + capturePaths[1]);
+    assert.equal(www.redirect, prodBrandedOrigin + capturePaths[1]);
+    const spoofed = await request(config, "https://machinist.co.example" + capturePaths[1]);
+    assert.equal(spoofed.rewrite, null);
+    const dev = await request(config, "https://dev.machinist.co" + capturePaths[1]);
+    assert.equal(dev.redirect, "https://dev.machinist.co/aerovision/api/devices/heartbeat");
+    const legacy = await request(config, legacyProdOrigin + "/aerovision/api/webhooks/livekit");
+    assert.equal(legacy.rewrite, "https://aerovision-mvp.vercel.app/aerovision/api/webhooks/livekit");
+  }
+});
+
+test("the capture pin survives the web rollback redirect", async () => {
+  const config = await loadConfig({
+    ...prodEnv,
+    MACHINIST_PROD_CAPTURE_ORIGIN: captureDeployment,
+  });
+  for (const path of capturePaths) {
+    const result = await request(config, prodBrandedOrigin + path);
+    assert.equal(result.redirect, null, path);
+    assert.equal(result.rewrite, captureDeployment + path, path);
+  }
+  for (const path of ordinaryAppPaths) {
+    const result = await request(config, prodBrandedOrigin + path);
+    assert.equal(result.redirect, legacyProdOrigin + path.replace("/app/", "/aerovision/"), path);
+  }
+});
+
+test("the optional capture pin defaults off and ignores non-production settings", async () => {
+  const config = await loadConfig({ ...prodEnv, MACHINIST_PROD_APP_ORIGIN: deployment });
+  for (const path of capturePaths) {
+    assert.equal((await request(config, prodBrandedOrigin + path)).rewrite, deployment + path, path);
+  }
+  for (const env of [
+    { VERCEL_ENV: "preview", VERCEL_TARGET_ENV: "preview" },
+    { VERCEL_ENV: "production", VERCEL_TARGET_ENV: "dev" },
+  ]) {
+    const devConfig = await loadConfig({ ...env, MACHINIST_PROD_CAPTURE_ORIGIN: captureDeployment });
+    const result = await request(devConfig, prodBrandedOrigin + capturePaths[1]);
+    assert.equal(result.rewrite, null);
+    assert.equal(result.redirect, legacyProdOrigin + "/aerovision/api/devices/heartbeat");
+  }
+});
+
+test("an invalid nonblank Production capture pin rejects the build instead of routing to the web release", async () => {
+  for (const origin of [
+    "https://aerovision-mvp.vercel.app",
+    captureDeployment + "/app",
+    captureDeployment + "?next=1",
+    "https://example.com",
+  ]) {
+    await assert.rejects(
+      loadConfig({ ...prodEnv, MACHINIST_PROD_APP_ORIGIN: deployment, MACHINIST_PROD_CAPTURE_ORIGIN: origin }),
+      /MACHINIST_PROD_CAPTURE_ORIGIN must be an immutable production app origin/,
+    );
+  }
 });
 
 test("invalid destinations, non-production envs, and spoofed hosts never activate the prod proxy", async () => {

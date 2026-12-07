@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs";
 import {
   resolveBrandedProdAppOrigin,
+  resolveBrandedProdCaptureOrigin,
   shouldRedirectLegacyWebToBrandedProdApp,
 } from "./lib/branded-prod-app.ts";
 import { resolveBrandedProdBenchOrigin } from "./lib/branded-prod-bench.ts";
@@ -19,7 +20,13 @@ const defaultBenchOrigin = "https://bench.machinist.co";
 // For immediate rollback, promote the prior Production gateway deployment (or
 // clear MACHINIST_PROD_APP_ORIGIN and redeploy to restore the 307 redirects).
 const brandedProdAppOrigin = resolveBrandedProdAppOrigin(process.env);
+const brandedProdCaptureOrigin = resolveBrandedProdCaptureOrigin(process.env);
 const redirectLegacyWebToApp = shouldRedirectLegacyWebToBrandedProdApp(process.env);
+
+// Keep capture on the pinned build if the web origin rolls back to /aerovision.
+// Redirects run before rewrites, so the fallback must exclude the same API paths.
+const webFallbackWithoutCapture =
+  "/app/:segment((?!api/(?:devices|mobile)(?:/|$)|api/(?:sessions/[^/]+/pairing-code|webhooks/livekit)/?$)[^/]+)/:path*";
 
 // Opt-in Production in-place proxy for https://machinist.co/bench.
 // Evaluated at build time; before setting MACHINIST_PROD_BENCH_ORIGIN, deploy
@@ -100,9 +107,16 @@ const nextConfig: NextConfig = {
               permanent: false,
             },
             {
-              source: "/app/:path*",
               has: host,
-              destination: `${legacyProdOrigin}/aerovision/:path*`,
+              ...(brandedProdCaptureOrigin && host === brandedProdHost
+                ? {
+                    source: webFallbackWithoutCapture,
+                    destination: `${legacyProdOrigin}/aerovision/:segment/:path*`,
+                  }
+                : {
+                    source: "/app/:path*",
+                    destination: `${legacyProdOrigin}/aerovision/:path*`,
+                  }),
               permanent: false,
             },
           ])),
@@ -478,6 +492,18 @@ const nextConfig: NextConfig = {
           destination:
             "https://aerovision-seed-deck-env-dev-mechavision.vercel.app/pitch/:path*",
         },
+        ...(brandedProdCaptureOrigin
+          ? [
+              "/app/api/devices/:path*",
+              "/app/api/mobile/:path*",
+              "/app/api/sessions/:id/pairing-code",
+              "/app/api/webhooks/livekit",
+            ].map((source) => ({
+              source,
+              has: brandedProdHost,
+              destination: `${brandedProdCaptureOrigin}${source}`,
+            }))
+          : []),
         ...(brandedProdAppOrigin
           ? [
               {
