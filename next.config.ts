@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs";
+import { devCaptureIngressRewrites } from "./lib/dev-capture-ingress";
 
 const nextConfig: NextConfig = {
   env: {
@@ -69,6 +70,7 @@ const nextConfig: NextConfig = {
       // beforeFiles rewrites run before Next.js checks its own routes,
       // ensuring /aerovision/* and /pitch/* are proxied to the sub-apps
       beforeFiles: [
+        ...devCaptureIngressRewrites(),
         {
           source: "/",
           has: [{ type: "host", value: "console.mechanicalvisioncorp.com" }],
