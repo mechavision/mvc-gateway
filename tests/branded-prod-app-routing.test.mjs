@@ -60,6 +60,62 @@ async function request(nextConfig, url) {
   };
 }
 
+test("the gateway icon reports the compiled Production routing on public and deployment URLs", async () => {
+  const config = await loadConfig({
+    ...prodEnv,
+    MACHINIST_PROD_APP_ORIGIN: deployment,
+    MACHINIST_PROD_CAPTURE_ORIGIN: captureDeployment,
+  });
+  for (const origin of [
+    prodBrandedOrigin,
+    wwwProdBrandedOrigin,
+    "https://mvc-gateway-fixture01-mechavision.vercel.app",
+  ]) {
+    const response = await unstable_getResponseFromNextConfig({
+      nextConfig: config,
+      url: origin + "/icon.svg?probe=fixture",
+    });
+    assert.equal(response.status, 200, origin);
+    assert.equal(getRedirectUrl(response), null, origin);
+    assert.equal(getRewrittenUrl(response), null, origin);
+    assert.equal(response.headers.get("x-machinist-web-origin"), deployment, origin);
+    assert.equal(response.headers.get("x-machinist-capture-origin"), captureDeployment, origin);
+  }
+
+  const legacy = await request(config, legacyProdOrigin + "/icon.svg?probe=fixture");
+  assert.equal(legacy.status, 307);
+  assert.equal(legacy.redirect, prodBrandedOrigin + "/icon.svg?probe=fixture");
+
+  const unrelated = await unstable_getResponseFromNextConfig({
+    nextConfig: config,
+    url: prodBrandedOrigin + "/app/api/health",
+  });
+  assert.equal(unrelated.headers.get("x-machinist-web-origin"), null);
+  assert.equal(unrelated.headers.get("x-machinist-capture-origin"), null);
+});
+
+test("routing identity omits unset origins and ignores non-Production configuration", async () => {
+  const cases = [
+    [{ ...prodEnv, MACHINIST_PROD_APP_ORIGIN: deployment }, deployment, null],
+    [{ ...prodEnv, MACHINIST_PROD_CAPTURE_ORIGIN: captureDeployment }, null, captureDeployment],
+    [prodEnv, null, null],
+    [{
+      VERCEL_ENV: "preview",
+      VERCEL_TARGET_ENV: "dev",
+      MACHINIST_PROD_APP_ORIGIN: deployment,
+      MACHINIST_PROD_CAPTURE_ORIGIN: captureDeployment,
+    }, null, null],
+  ];
+  for (const [environment, web, capture] of cases) {
+    const response = await unstable_getResponseFromNextConfig({
+      nextConfig: await loadConfig(environment),
+      url: prodBrandedOrigin + "/icon.svg",
+    });
+    assert.equal(response.headers.get("x-machinist-web-origin"), web);
+    assert.equal(response.headers.get("x-machinist-capture-origin"), capture);
+  }
+});
+
 test("machinist.co/app redirects cleanly to legacy Production when opt-in proxy is unset", async () => {
   const config = await loadConfig(prodEnv);
   for (const origin of [prodBrandedOrigin, wwwProdBrandedOrigin]) {

@@ -46,6 +46,17 @@ const nextConfig: NextConfig = {
   experimental: {
     optimizePackageImports: ["lucide-react"],
   },
+  async headers() {
+    const headers = [];
+    if (brandedProdAppOrigin) {
+      headers.push({ key: "X-Machinist-Web-Origin", value: brandedProdAppOrigin });
+    }
+    if (brandedProdCaptureOrigin) {
+      headers.push({ key: "X-Machinist-Capture-Origin", value: brandedProdCaptureOrigin });
+    }
+    // This local static route works on generated deployment URLs and public domains.
+    return headers.length ? [{ source: "/icon.svg", headers }] : [];
+  },
   async redirects() {
     const devHost = [{ type: "host" as const, value: "dev\\.machinist\\.co\\.?" }];
     const brandedDevOrigin = "https://dev.machinist.co";
