@@ -1,4 +1,5 @@
 const BRANDED_PROD_ORIGIN = "https://machinist.co";
+export const BRANDED_PROD_WEB_ALIAS = "https://aerovision-branded-production-web-mechavision.vercel.app";
 const LEGACY_CONSOLE_HOST = "console.mechanicalvisioncorp.com";
 const IMMUTABLE_APP_ORIGIN = /^https:\/\/aerovision-[a-z0-9]{9,}-mechavision\.vercel\.app$/;
 
@@ -28,10 +29,18 @@ function isProductionAppEnvironment(
 export function resolveBrandedProdAppOrigin(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): string | null {
+  if (!isProductionAppEnvironment(env)) {
+    return null;
+  }
+  if (env.MACHINIST_PROD_WEB_ALIAS_ENABLED?.trim() === "1") {
+    // Moving the web alias is safe only when capture requests stay on their fixed build.
+    if (!resolveBrandedProdCaptureOrigin(env)) {
+      throw new Error("MACHINIST_PROD_WEB_ALIAS_ENABLED requires MACHINIST_PROD_CAPTURE_ORIGIN");
+    }
+    return BRANDED_PROD_WEB_ALIAS;
+  }
   const configured = env.MACHINIST_PROD_APP_ORIGIN?.trim() ?? "";
-  return isProductionAppEnvironment(env) && IMMUTABLE_APP_ORIGIN.test(configured)
-    ? configured
-    : null;
+  return IMMUTABLE_APP_ORIGIN.test(configured) ? configured : null;
 }
 
 export function resolveBrandedProdCaptureOrigin(
@@ -47,9 +56,8 @@ export function resolveBrandedProdCaptureOrigin(
   return configured;
 }
 
-// Opt-in switch to forward legacy Production browser pages on /aerovision to
-// https://machinist.co/app. Strictly requires an active MACHINIST_PROD_APP_ORIGIN
-// so disabling or rolling back /app can never create a redirect loop.
+// Forward legacy Production browser pages only while /app has an active web
+// destination, so rolling back to the legacy redirect cannot create a loop.
 export function shouldRedirectLegacyWebToBrandedProdApp(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): boolean {

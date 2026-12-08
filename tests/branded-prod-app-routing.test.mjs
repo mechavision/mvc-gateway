@@ -23,6 +23,7 @@ const wwwProdBrandedOrigin = "https://www.machinist.co";
 const legacyProdOrigin = "https://mechanicalvisioncorp.com";
 const deployment = "https://aerovision-fixture01-mechavision.vercel.app";
 const captureDeployment = "https://aerovision-fixture02-mechavision.vercel.app";
+const webAlias = "https://aerovision-branded-production-web-mechavision.vercel.app";
 const prodEnv = { VERCEL_ENV: "production", VERCEL_TARGET_ENV: "production" };
 let configLoadCount = 0;
 
@@ -33,6 +34,7 @@ async function loadConfig(overrides) {
     "MACHINIST_PROD_APP_ORIGIN",
     "MACHINIST_PROD_BENCH_ORIGIN",
     "MACHINIST_PROD_CAPTURE_ORIGIN",
+    "MACHINIST_PROD_WEB_ALIAS_ENABLED",
     "MACHINIST_REDIRECT_LEGACY_WEB_TO_APP",
   ];
   const prior = Object.fromEntries(envNames.map((name) => [name, process.env[name]]));
@@ -171,6 +173,96 @@ const ordinaryAppPaths = [
   "/app/api/webhooks/livekit-other",
   "/app/report/api/devices",
 ];
+
+test("the branded Production web alias leaves all capture requests pinned", async () => {
+  const config = await loadConfig({
+    ...prodEnv,
+    MACHINIST_PROD_APP_ORIGIN: deployment,
+    MACHINIST_PROD_CAPTURE_ORIGIN: captureDeployment,
+    MACHINIST_PROD_WEB_ALIAS_ENABLED: "1",
+  });
+  for (const path of ["/app", "/app/_next/static/chunks/runtime.js", ...ordinaryAppPaths]) {
+    const result = await request(config, prodBrandedOrigin + path);
+    assert.equal(result.redirect, null, path);
+    assert.equal(result.rewrite, webAlias + path, path);
+  }
+  for (const path of capturePaths) {
+    const result = await request(config, prodBrandedOrigin + path);
+    assert.equal(result.redirect, null, path);
+    assert.equal(result.rewrite, captureDeployment + path, path);
+  }
+  assert.equal(
+    (await request(config, wwwProdBrandedOrigin + capturePaths[1])).redirect,
+    prodBrandedOrigin + capturePaths[1],
+  );
+
+  const health = await unstable_getResponseFromNextConfig({
+    nextConfig: config,
+    url: prodBrandedOrigin + "/app/api/health",
+  });
+  assert.equal(getRewrittenUrl(health), webAlias + "/app/api/health");
+  assert.equal(health.headers.get("x-machinist-web-routing"), "alias");
+  assert.equal(health.headers.get("x-machinist-capture-origin"), captureDeployment);
+  for (const url of [
+    wwwProdBrandedOrigin + "/app/api/health",
+    legacyProdOrigin + "/aerovision/api/health",
+    prodBrandedOrigin + "/app/api/devices/heartbeat",
+  ]) {
+    const result = await unstable_getResponseFromNextConfig({ nextConfig: config, url });
+    assert.equal(result.headers.get("x-machinist-web-routing"), null, url);
+    assert.equal(result.headers.get("x-machinist-capture-origin"), null, url);
+  }
+});
+
+test("enabling the production web alias requires an immutable capture origin", async () => {
+  const enabled = {
+    ...prodEnv,
+    MACHINIST_PROD_APP_ORIGIN: deployment,
+    MACHINIST_PROD_WEB_ALIAS_ENABLED: "1",
+  };
+  await assert.rejects(loadConfig(enabled), /MACHINIST_PROD_WEB_ALIAS_ENABLED requires MACHINIST_PROD_CAPTURE_ORIGIN/);
+  await assert.rejects(
+    loadConfig({ ...enabled, MACHINIST_PROD_CAPTURE_ORIGIN: webAlias }),
+    /MACHINIST_PROD_CAPTURE_ORIGIN must be an immutable production app origin/,
+  );
+  const config = await loadConfig({
+    ...prodEnv,
+    MACHINIST_PROD_CAPTURE_ORIGIN: captureDeployment,
+    MACHINIST_PROD_WEB_ALIAS_ENABLED: "1",
+  });
+  assert.equal((await request(config, prodBrandedOrigin + "/app")).rewrite, webAlias + "/app");
+});
+
+test("a disabled or non-production alias preserves existing routing", async () => {
+  const config = await loadConfig({
+    ...prodEnv,
+    MACHINIST_PROD_APP_ORIGIN: deployment,
+    MACHINIST_PROD_CAPTURE_ORIGIN: captureDeployment,
+    MACHINIST_PROD_WEB_ALIAS_ENABLED: "0",
+  });
+  assert.equal((await request(config, prodBrandedOrigin + "/app")).rewrite, deployment + "/app");
+  const health = await unstable_getResponseFromNextConfig({
+    nextConfig: config,
+    url: prodBrandedOrigin + "/app/api/health",
+  });
+  assert.equal(health.headers.get("x-machinist-web-routing"), null);
+  assert.equal(health.headers.get("x-machinist-capture-origin"), null);
+  assert.equal(
+    (await request(config, prodBrandedOrigin + capturePaths[1])).rewrite,
+    captureDeployment + capturePaths[1],
+  );
+  for (const env of [
+    { VERCEL_ENV: "preview", VERCEL_TARGET_ENV: "preview" },
+    { VERCEL_ENV: "production", VERCEL_TARGET_ENV: "dev" },
+  ]) {
+    const outsideProduction = await loadConfig({
+      ...env,
+      MACHINIST_PROD_CAPTURE_ORIGIN: captureDeployment,
+      MACHINIST_PROD_WEB_ALIAS_ENABLED: "1",
+    });
+    assert.equal((await request(outsideProduction, prodBrandedOrigin + "/app")).rewrite, null);
+  }
+});
 
 test("pinning capture keeps canonical Production device traffic on one build across web releases", async () => {
   for (const webOrigin of [deployment, "https://aerovision-fixture03-mechavision.vercel.app"]) {
