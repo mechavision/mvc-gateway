@@ -1,7 +1,6 @@
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs";
 import {
-  BRANDED_PROD_WEB_ALIAS,
   resolveBrandedProdAppOrigin,
   resolveBrandedProdCaptureOrigin,
   shouldRedirectLegacyWebToBrandedProdApp,
@@ -14,8 +13,12 @@ const legacyProdOrigin = "https://mechanicalvisioncorp.com";
 const brandedProdOrigin = "https://machinist.co";
 const defaultBenchOrigin = "https://bench.machinist.co";
 
-// Resolve the verified Production app destination at build time. A verified
-// capture pin lets the web destination use a separately managed alias.
+// Opt-in fixed deployment for https://machinist.co/app in Production.
+// Evaluated at build time; before setting MACHINIST_PROD_APP_ORIGIN, verify the
+// exact deployment belongs to aerovision-mvp Production and serves /app/api/health
+// directly (and that aerovision-mvp.vercel.app still serves /aerovision).
+// For immediate rollback, promote the prior Production gateway deployment (or
+// clear MACHINIST_PROD_APP_ORIGIN and redeploy to restore the 307 redirects).
 const brandedProdAppOrigin = resolveBrandedProdAppOrigin(process.env);
 const brandedProdCaptureOrigin = resolveBrandedProdCaptureOrigin(process.env);
 const redirectLegacyWebToApp = shouldRedirectLegacyWebToBrandedProdApp(process.env);
@@ -44,19 +47,15 @@ const nextConfig: NextConfig = {
     optimizePackageImports: ["lucide-react"],
   },
   async headers() {
-    if (brandedProdAppOrigin !== BRANDED_PROD_WEB_ALIAS || !brandedProdCaptureOrigin) {
-      return [];
+    const headers = [];
+    if (brandedProdAppOrigin) {
+      headers.push({ key: "X-Machinist-Web-Origin", value: brandedProdAppOrigin });
     }
-    return [
-      {
-        source: "/app/api/health",
-        has: brandedProdHost,
-        headers: [
-          { key: "X-Machinist-Web-Routing", value: "alias" },
-          { key: "X-Machinist-Capture-Origin", value: brandedProdCaptureOrigin },
-        ],
-      },
-    ];
+    if (brandedProdCaptureOrigin) {
+      headers.push({ key: "X-Machinist-Capture-Origin", value: brandedProdCaptureOrigin });
+    }
+    // This local static route works on generated deployment URLs and public domains.
+    return headers.length ? [{ source: "/icon.svg", headers }] : [];
   },
   async redirects() {
     const devHost = [{ type: "host" as const, value: "dev\\.machinist\\.co\\.?" }];
