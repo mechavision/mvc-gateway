@@ -274,13 +274,12 @@ const nextConfig: NextConfig = {
       },
       // Opt-in Step 4 cutover: once machinist.co/app uses direct OAuth, setting
       // MACHINIST_REDIRECT_LEGACY_WEB_TO_APP=1 forwards legacy /aerovision
-      // browser pages (including /aerovision/console, which shares /app/login)
-      // to https://machinist.co/app with a reversible 307 while keeping
+      // browser pages to https://machinist.co/app with a reversible 307 while keeping
       // /aerovision/api/* (mobile/glasses/crons/worker/OAuth), /aerovision/_next/*
       // (in-flight tab chunks), percent-encoded first segments (e.g. %61pi), and
       // static public files (e.g. .ico/.webp/.pdf) on the legacy backend.
       // /aerovision/login is handled in middleware.ts so trusted legacy callbackUrl
-      // values (e.g. /aerovision/console/sessions) are translated to /app equivalents.
+      // values (e.g. /aerovision/jobs/42) are translated to /app equivalents.
       ...(redirectLegacyWebToApp
         ? [
             ...[
@@ -305,54 +304,12 @@ const nextConfig: NextConfig = {
               },
               {
                 source:
-                  "/aerovision/:path((?!api(?:/|$)|_next(?:/|$)|login(?:/?$)|[^/]*%|.*\\.[a-zA-Z0-9]{1,16}$).+)",
+                  "/aerovision/:path((?!api(?:/|$)|_next(?:/|$)|login(?:/?$)|console(?:/|$)|[^/]*%|.*\\.[a-zA-Z0-9]{1,16}$).+)",
                 has: [{ type: "host" as const, value: host }],
                 destination: `${brandedProdOrigin}/app/:path`,
                 permanent: false,
               },
             ]),
-            // Forward legacy console.mechanicalvisioncorp.com browser pages to
-            // https://machinist.co/app/console (and matching /app/* routes) while
-            // keeping /api/*, /_next/*, encoded paths, and static files on the
-            // legacy backend and handing /login & /aerovision/login to middleware.ts.
-            {
-              source: "/",
-              has: [{ type: "host" as const, value: "console\\.mechanicalvisioncorp\\.com" }],
-              destination: `${brandedProdOrigin}/app/console`,
-              permanent: false,
-            },
-            {
-              source: "/aerovision",
-              has: [{ type: "host" as const, value: "console\\.mechanicalvisioncorp\\.com" }],
-              destination: `${brandedProdOrigin}/app`,
-              permanent: false,
-            },
-            {
-              source: "/register",
-              has: [{ type: "host" as const, value: "console\\.mechanicalvisioncorp\\.com" }],
-              destination: `${brandedProdOrigin}/app/join`,
-              permanent: false,
-            },
-            {
-              source: "/aerovision/register",
-              has: [{ type: "host" as const, value: "console\\.mechanicalvisioncorp\\.com" }],
-              destination: `${brandedProdOrigin}/app/join`,
-              permanent: false,
-            },
-            {
-              source:
-                "/aerovision/:path((?!api(?:/|$)|_next(?:/|$)|login(?:/?$)|[^/]*%|.*\\.[a-zA-Z0-9]{1,16}$).+)",
-              has: [{ type: "host" as const, value: "console\\.mechanicalvisioncorp\\.com" }],
-              destination: `${brandedProdOrigin}/app/:path`,
-              permanent: false,
-            },
-            {
-              source:
-                "/:path((?!aerovision(?:/|$)|api(?:/|$)|_next(?:/|$)|login(?:/?$)|control-room(?:/|$)|pitch(?:/|$)|specs(?:/|$)|[^/]*%|.*\\.[a-zA-Z0-9]{1,16}$).+)",
-              has: [{ type: "host" as const, value: "console\\.mechanicalvisioncorp\\.com" }],
-              destination: `${brandedProdOrigin}/app/:path`,
-              permanent: false,
-            },
           ]
         : []),
       // machinist.co is the public site. The AeroVision product app stays on
@@ -425,24 +382,6 @@ const nextConfig: NextConfig = {
       // beforeFiles rewrites run before Next.js checks its own routes,
       // ensuring /aerovision/* and /pitch/* are proxied to the sub-apps
       beforeFiles: [
-        {
-          source: "/",
-          has: [{ type: "host", value: "console\\.mechanicalvisioncorp\\.com" }],
-          destination:
-            "https://aerovision-mvp.vercel.app/aerovision/console",
-        },
-        {
-          source: "/aerovision/:path*",
-          has: [{ type: "host", value: "console\\.mechanicalvisioncorp\\.com" }],
-          destination:
-            "https://aerovision-mvp.vercel.app/aerovision/:path*",
-        },
-        {
-          source: "/:path*",
-          has: [{ type: "host", value: "console\\.mechanicalvisioncorp\\.com" }],
-          destination:
-            "https://aerovision-mvp.vercel.app/aerovision/:path*",
-        },
         // Hosted dev must never proxy to Production. These rules intentionally
         // precede the unscoped Production rewrites below. Trailing optional dot
         // prevents FQDN forms (dev.machinist.co.) from falling through to Production.
