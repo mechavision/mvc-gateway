@@ -50,16 +50,10 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Opt-in Step 4 cutover for legacy login routes (/aerovision/login on any
-  // legacy Production host, and /login on console.mechanicalvisioncorp.com):
-  // translate trusted legacy callbackUrl query parameters into
-  // https://machinist.co/app equivalents before forwarding.
-  if (
-    request.nextUrl.pathname.startsWith("/aerovision") ||
-    request.nextUrl.pathname === "/login" ||
-    request.nextUrl.pathname.startsWith("/login/") ||
-    request.nextUrl.pathname.startsWith("/login.")
-  ) {
+  // Opt-in Step 4 cutover for legacy /aerovision/login routes on legacy
+  // Production hosts: translate trusted legacy callbackUrl query parameters
+  // into https://machinist.co/app equivalents before forwarding.
+  if (request.nextUrl.pathname.startsWith("/aerovision")) {
     const legacyLoginRedirect = buildLegacyLoginRedirectUrl(
       request.nextUrl,
       request.headers.get("host"),
@@ -110,7 +104,6 @@ export const config = {
   matcher: [
     "/",
     "/aerovision/login",
-    "/login",
     "/control-room",
     "/control-room/:path*",
     "/control-room-architecture.html",
