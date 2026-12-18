@@ -29,7 +29,7 @@ const senses = [
   },
   {
     number: "2",
-    text: "Software that precisely shapes raw physical work into insight and action.",
+    text: "A tool that precisely shapes raw physical work into insight and action.",
     color: GUNMETAL_GREEN,
   },
 ];
