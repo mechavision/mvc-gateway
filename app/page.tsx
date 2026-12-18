@@ -24,12 +24,12 @@ const MUTED = "#63655F";
 const senses = [
   {
     number: "1",
-    text: "A craftsperson who precisely shapes raw metal into components.",
+    text: "A craftsperson who precisely shapes metal into components.",
     color: INK,
   },
   {
     number: "2",
-    text: "A tool that precisely shapes raw physical work into insight and action.",
+    text: "A tool that precisely shapes physical work into insight and action.",
     color: GUNMETAL_GREEN,
   },
 ];
